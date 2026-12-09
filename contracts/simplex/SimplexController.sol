@@ -400,15 +400,20 @@ contract SimplexController is
     function resolutionPriceUSD(
         string calldata label,
         uint256 duration
-    ) external view returns (IPriceOracle.Price memory) {
-        return _resolutionPriceUSD(label, duration);
+    ) public view returns (IPriceOracle.Price memory) {
+        return
+            prices.priceUSD(
+                label,
+                base.nameExpires(uint256(keccak256(bytes(label)))),
+                duration
+            );
     }
 
     function rentPriceUSD(
         string calldata label,
         uint256 duration
     ) external view returns (IPriceOracle.Price memory) {
-        return _resolutionPriceUSD(label, duration);
+        return resolutionPriceUSD(label, duration);
     }
 
     /// @notice Register and pay for resolution. Gated by the direct
@@ -648,18 +653,6 @@ contract SimplexController is
             base.nameExpires(uint256(labelhash)),
             duration
         );
-    }
-
-    function _resolutionPriceUSD(
-        string calldata label,
-        uint256 duration
-    ) internal view returns (IPriceOracle.Price memory) {
-        return
-            prices.priceUSD(
-                label,
-                base.nameExpires(uint256(keccak256(bytes(label)))),
-                duration
-            );
     }
 
     function _available(
