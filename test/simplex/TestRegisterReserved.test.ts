@@ -185,7 +185,7 @@ describe('registerReserved', () => {
 
   it('cannot take a name someone already holds', async () => {
     const { controller, namePolicy, baseRegistrar } = await load()
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const reg = {
       label: 'alreadyheld',
       owner: brand.address,

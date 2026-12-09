@@ -114,7 +114,7 @@ async function fixture() {
       account: guardian,
     },
   )
-  await f.controller.write.setPublicSalesOpen([true], { account: owner })
+  await f.controller.write.setDirectRegistrationOpen([true], { account: owner })
   await f.namePolicy.write.addCommunityNames([['community']], {
     account: guardian,
   })

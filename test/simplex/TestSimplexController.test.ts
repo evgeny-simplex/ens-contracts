@@ -109,8 +109,8 @@ async function fixture() {
     })
 
   await baseRegistrar.write.addController([controller.address])
-  // The payable path is gated by the public sales switch, which ships closed.
-  await controller.write.setPublicSalesOpen([true], {
+  // The payable path is gated by the direct registration switch, which ships closed.
+  await controller.write.setDirectRegistrationOpen([true], {
     account: ownerAccount,
   })
   const { namePolicy } = await deployNamePolicy(
@@ -475,7 +475,7 @@ describe('SimplexController', () => {
       })
 
       await baseRegistrar.write.addController([controller.address])
-      await controller.write.setPublicSalesOpen([true], {
+      await controller.write.setDirectRegistrationOpen([true], {
         account: ownerAccount,
       })
       await deployNamePolicy(

@@ -8,7 +8,7 @@ import {StringUtils} from "../utils/StringUtils.sol";
 import {Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 
-/// @notice USD-denominated rent the owner can change by call. In
+/// @notice USD-denominated resolution price the owner can change by call. In
 ///         `StablePriceOracle` the prices are `immutable`, so every change means
 ///         a new oracle and a `SimplexController.setPriceOracle`.
 ///

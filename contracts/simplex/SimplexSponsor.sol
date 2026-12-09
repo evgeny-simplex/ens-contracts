@@ -78,7 +78,7 @@ contract SimplexSponsor {
     ) external {
         if (registration.owner != msg.sender)
             _consumeIntent(registration, disputeDays, nonce, deadline, sig);
-        IPriceOracle.Price memory usd = controller.rentPriceUSD(
+        IPriceOracle.Price memory usd = controller.resolutionPriceUSD(
             registration.label,
             registration.duration
         );
@@ -97,7 +97,7 @@ contract SimplexSponsor {
         // Base only, matching the payable `renew`, which charges `price.base`.
         // The premium is the expired-name auction price and is owed on
         // re-registration, never on renewing a name you already hold.
-        _spendAllowance(controller.rentPriceUSD(label, duration).base);
+        _spendAllowance(controller.resolutionPriceUSD(label, duration).base);
         controller.renewSponsored(label, duration, referrer, holder);
     }
 

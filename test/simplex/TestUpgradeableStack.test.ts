@@ -89,7 +89,7 @@ async function fixture() {
     [registrar.address, AMPLE_ALLOWANCE],
     { account: guardian },
   )
-  await f.controller.write.setPublicSalesOpen([true], { account: admin })
+  await f.controller.write.setDirectRegistrationOpen([true], { account: admin })
   const reg = registration(NAME, alice.address, {
     resolver: f.resolver.address,
   })
@@ -248,7 +248,7 @@ const stack = (f: Fixture) => [
         f.controller.read.sponsor(),
         f.controller.read.namePolicy(),
         f.controller.read.defaultResolver(),
-        f.controller.read.publicSalesOpen(),
+        f.controller.read.directRegistrationOpen(),
         f.controller.read.prices(),
         f.controller.read.minCharLength(),
         f.controller.read.tldNode(),
@@ -604,6 +604,7 @@ describe('upgradeable stack', () => {
           controller.read.minCharLength(),
           controller.read.smpxNft(),
           controller.read.nftGateEnabled(),
+          controller.read.resolutionPriceUSD([NAME, YEAR]),
           controller.read.rentPriceUSD([NAME, YEAR]),
           controller.read.owner(),
         ]),
@@ -617,6 +618,7 @@ describe('upgradeable stack', () => {
         6,
         zeroAddress,
         false,
+        { base: YEAR_PRICE_USD, premium: 0n },
         { base: YEAR_PRICE_USD, premium: 0n },
         getAddress(alice.address),
       ])

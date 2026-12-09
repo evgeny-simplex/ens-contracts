@@ -56,7 +56,7 @@ async function fixture() {
     [registrar.address, AMPLE_ALLOWANCE],
     { account: guardian },
   )
-  await f.controller.write.setPublicSalesOpen([true], { account: owner })
+  await f.controller.write.setDirectRegistrationOpen([true], { account: owner })
   await sponsoredRegister(
     f.controller,
     registration('alicename', alice.address),

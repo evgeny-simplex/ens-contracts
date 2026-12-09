@@ -42,7 +42,7 @@ function changed(before: string[], after: string[]) {
 /**
  * The controller is upgradeable until its ProxyAdmin is renounced, so its
  * storage must stay append-only and the new governance state must pack as
- * designed: defaultResolver with publicSalesOpen. A reordering that would
+ * designed: defaultResolver with directRegistrationOpen. A reordering that would
  * silently corrupt a deployed proxy is detected by these assertions.
  */
 describe('controller storage layout', () => {
@@ -65,10 +65,10 @@ describe('controller storage layout', () => {
     ).toEqual(['beneficiary'])
   })
 
-  it('defaultResolver and publicSalesOpen share one slot', async () => {
+  it('defaultResolver and directRegistrationOpen share one slot', async () => {
     const { controller, resolver } = await load()
     const before = await snapshot(controller.address)
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const after = await snapshot(controller.address)
 
     const touched = changed(before, after)
@@ -81,7 +81,7 @@ describe('controller storage layout', () => {
     const { controller, resolver } = await load()
     // find the slot each new variable occupies
     const base = await snapshot(controller.address)
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const [resolverSlot] = changed(base, await snapshot(controller.address))
 
     const before = await snapshot(controller.address)
@@ -93,7 +93,7 @@ describe('controller storage layout', () => {
       await snapshot(controller.address),
     )
 
-    // beneficiary, then the sponsor, then defaultResolver/publicSalesOpen
+    // beneficiary, then the sponsor, then defaultResolver/directRegistrationOpen
     expect(resolverSlot - beneficiarySlot).toBe(2)
 
     // and the reentrancy guard, the last pre-existing variable, sits just before
@@ -149,7 +149,7 @@ describe('controller storage layout', () => {
   it('the name policy sits after wasDefaultResolver', async () => {
     const { controller, namePolicyImplementation } = await load()
     const base = await snapshot(controller.address)
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     const [resolverSlot] = changed(base, await snapshot(controller.address))
 
     const secondPolicy = await connection.viem.deployContract('SimplexNamePolicyProxy', [

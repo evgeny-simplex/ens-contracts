@@ -422,7 +422,7 @@ describe('SimplexPriceOracle', () => {
         owner: owner.address,
         beneficiary: guardian.address,
       })
-      await f.controller.write.setPublicSalesOpen([true], { account: guardian })
+      await f.controller.write.setDirectRegistrationOpen([true], { account: guardian })
       await f.sponsor.write.setRegistrarAllowance(
         [registrar.address, AMPLE_ALLOWANCE],
         { account: guardian },

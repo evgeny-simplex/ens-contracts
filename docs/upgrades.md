@@ -107,8 +107,8 @@ variables start at slot 151. After them come
 ```solidity
 address public beneficiary;
 address public sponsor;
-address public defaultResolver;                    // packs with `publicSalesOpen`
-bool    public publicSalesOpen;
+address public defaultResolver;                    // packs with `directRegistrationOpen`
+bool    public directRegistrationOpen;
 mapping(address => bool) public wasDefaultResolver;
 address public namePolicy;
 
@@ -227,7 +227,7 @@ declaration order, so reordering them swaps the two lists; keep them unchanged
 | `BaseRegistrarImplementation` | `SimplexController` | `available`, `nameExpires`, `registerWithLabel`, `renew`, `transferFrom`, `unregister` |
 | `BaseRegistrarImplementation` | `SimplexNamePolicy` | `available`, `registerWithLabel`, `transferFrom` |
 | `SimplexController` | `SimplexNamePolicy` | `owner`, `beneficiary`, `defaultResolver`, `wasDefaultResolver`, `commitments`, `maxCommitmentAge`, `commit`; `ens` and `tldNode` in its constructor |
-| `SimplexController` | `SimplexSponsor` | `beneficiary`, `rentPriceUSD`, `registerSponsored`, `renewSponsored` |
+| `SimplexController` | `SimplexSponsor` | `beneficiary`, `resolutionPriceUSD`, `registerSponsored`, `renewSponsored` |
 | `SubnameRegistrar` | `BaseRegistrarImplementation`, as its subname hook | `onReregister`, `onExpiryChanged` |
 | `SubnameRegistrar` | `SimplexResolver`, through its wrapper slot | `ownerOf(uint256)` |
 | `SimplexResolver` | `SubnameRegistrar` | `clearSubnameRecords` |

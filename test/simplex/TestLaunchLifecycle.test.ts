@@ -359,7 +359,7 @@ describe('launch lifecycle', () => {
       )
       await expect(
         controller.write.register([reg], { account: alice, value: 0n }),
-      ).toBeRevertedWithCustomError('PublicSalesClosed')
+      ).toBeRevertedWithCustomError('DirectRegistrationClosed')
     })
   })
 
@@ -436,8 +436,8 @@ describe('launch lifecycle', () => {
       ).toEqual(aPriori.map(() => TRADEMARK))
     }, 120000)
 
-    it('leaves sales closed and the TLD unlocked, so the deployment stays reversible', async () => {
-      expect(await controller.read.publicSalesOpen()).toBe(false)
+    it('leaves direct registration closed and the TLD unlocked, so the deployment stays reversible', async () => {
+      expect(await controller.read.directRegistrationOpen()).toBe(false)
       expect(await ens.read.owner([zeroHash])).toBe(
         getAddress(deployKey.address),
       )
@@ -602,7 +602,7 @@ describe('launch lifecycle', () => {
           account: buyer,
           value: parseEther('1'),
         }),
-      ).toBeRevertedWithCustomError('PublicSalesClosed')
+      ).toBeRevertedWithCustomError('DirectRegistrationClosed')
     })
 
     it('the registrar registers names for users who hold no ETH', async () => {
@@ -1067,10 +1067,10 @@ describe('launch lifecycle', () => {
     })
   })
 
-  describe('8. public sales open', () => {
-    it('the guardian opens them', async () => {
-      await controller.write.setPublicSalesOpen([true], { account: guardian })
-      expect(await controller.read.publicSalesOpen()).toBe(true)
+  describe('8. direct registration open', () => {
+    it('the guardian opens it', async () => {
+      await controller.write.setDirectRegistrationOpen([true], { account: guardian })
+      expect(await controller.read.directRegistrationOpen()).toBe(true)
     })
 
     it('a fresh key registers directly and is refunded the excess', async () => {
@@ -1147,7 +1147,7 @@ describe('launch lifecycle', () => {
     })
 
     it('the guardian can pause and reopen', async () => {
-      await controller.write.setPublicSalesOpen([false], { account: guardian })
+      await controller.write.setDirectRegistrationOpen([false], { account: guardian })
       const reg = registration('pausedname', buyer.address)
       await controller.write.commit(
         [await controller.read.makeCommitment([reg])],
@@ -1158,8 +1158,8 @@ describe('launch lifecycle', () => {
           account: buyer,
           value: 2n * yearPriceUSD(6),
         }),
-      ).toBeRevertedWithCustomError('PublicSalesClosed')
-      await controller.write.setPublicSalesOpen([true], { account: guardian })
+      ).toBeRevertedWithCustomError('DirectRegistrationClosed')
+      await controller.write.setDirectRegistrationOpen([true], { account: guardian })
     })
 
     it('withdraw pays the guardian, and anyone may call it', async () => {

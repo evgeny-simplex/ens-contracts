@@ -41,12 +41,12 @@ describe('admin split', () => {
       ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
     })
 
-    it('setPublicSalesOpen', async () => {
+    it('setDirectRegistrationOpen', async () => {
       const { controller } = await load()
-      await controller.write.setPublicSalesOpen([true], { account: owner })
-      await controller.write.setPublicSalesOpen([false], { account: guardian })
+      await controller.write.setDirectRegistrationOpen([true], { account: owner })
+      await controller.write.setDirectRegistrationOpen([false], { account: guardian })
       await expect(
-        controller.write.setPublicSalesOpen([true], { account: alice }),
+        controller.write.setDirectRegistrationOpen([true], { account: alice }),
       ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
     })
   })

@@ -55,10 +55,10 @@ async function creditedRegister(controller: any, label: string) {
   return registerWithCredit(connection, sponsor, reg, { account: registrar })
 }
 
-describe('public sales switch', () => {
+describe('direct registration switch', () => {
   it('ships closed', async () => {
     const { controller } = await load()
-    expect(await controller.read.publicSalesOpen()).toBe(false)
+    expect(await controller.read.directRegistrationOpen()).toBe(false)
   })
 
   it('the payable path reverts while closed and succeeds once open', async () => {
@@ -71,15 +71,15 @@ describe('public sales switch', () => {
         account: alice,
         value: 2n * YEAR_PRICE_USD,
       }),
-    ).toBeRevertedWithCustomError('PublicSalesClosed')
+    ).toBeRevertedWithCustomError('DirectRegistrationClosed')
 
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
     await payableRegister(controller, 'opennow')
   })
 
   it('the credited path is exempt — this is how the investor window is served', async () => {
     const { controller } = await load()
-    expect(await controller.read.publicSalesOpen()).toBe(false)
+    expect(await controller.read.directRegistrationOpen()).toBe(false)
     await creditedRegister(controller, 'investor')
   })
 
@@ -95,7 +95,7 @@ describe('public sales switch', () => {
     const { controller, sponsor } = await load()
     await creditedRegister(controller, 'renewany')
     await passDisputePeriod(connection)
-    expect(await controller.read.publicSalesOpen()).toBe(false)
+    expect(await controller.read.directRegistrationOpen()).toBe(false)
 
     const accept = () =>
       acceptGeneralTermsForRenewal(connection, controller, 'renewany', YEAR, {
@@ -114,24 +114,24 @@ describe('public sales switch', () => {
 
   it('is two-way', async () => {
     const { controller } = await load()
-    await controller.write.setPublicSalesOpen([true], { account: owner })
-    expect(await controller.read.publicSalesOpen()).toBe(true)
-    await controller.write.setPublicSalesOpen([false], { account: owner })
-    expect(await controller.read.publicSalesOpen()).toBe(false)
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
+    expect(await controller.read.directRegistrationOpen()).toBe(true)
+    await controller.write.setDirectRegistrationOpen([false], { account: owner })
+    expect(await controller.read.directRegistrationOpen()).toBe(false)
   })
 
   it('the guardian may pause immediately, without the owner', async () => {
     const { controller } = await load()
-    await controller.write.setPublicSalesOpen([true], { account: guardian })
-    expect(await controller.read.publicSalesOpen()).toBe(true)
-    await controller.write.setPublicSalesOpen([false], { account: guardian })
-    expect(await controller.read.publicSalesOpen()).toBe(false)
+    await controller.write.setDirectRegistrationOpen([true], { account: guardian })
+    expect(await controller.read.directRegistrationOpen()).toBe(true)
+    await controller.write.setDirectRegistrationOpen([false], { account: guardian })
+    expect(await controller.read.directRegistrationOpen()).toBe(false)
   })
 
   it('nobody else may flip it', async () => {
     const { controller } = await load()
     await expect(
-      controller.write.setPublicSalesOpen([true], { account: alice }),
+      controller.write.setDirectRegistrationOpen([true], { account: alice }),
     ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
   })
 })

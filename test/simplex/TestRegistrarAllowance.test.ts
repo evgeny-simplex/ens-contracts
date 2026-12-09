@@ -377,7 +377,7 @@ describe('registrar allowance', () => {
 
   it('the payable path is unaffected and still refunds the overpayment', async () => {
     const { controller } = await load()
-    await controller.write.setPublicSalesOpen([true], { account: owner })
+    await controller.write.setDirectRegistrationOpen([true], { account: owner })
 
     const reg = registration('payforit', alice.address)
     await commitUnderGeneralTerms(connection, controller, reg, { account: alice })
