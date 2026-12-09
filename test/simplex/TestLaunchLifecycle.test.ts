@@ -359,7 +359,7 @@ describe('launch lifecycle', () => {
       )
       await expect(
         controller.write.register([reg], { account: alice, value: 0n }),
-      ).toBeRevertedWithCustomError('DirectRegistrationClosed')
+      ).toBeRevertedWithCustomError('PublicSalesClosed')
     })
   })
 
@@ -602,7 +602,7 @@ describe('launch lifecycle', () => {
           account: buyer,
           value: parseEther('1'),
         }),
-      ).toBeRevertedWithCustomError('DirectRegistrationClosed')
+      ).toBeRevertedWithCustomError('PublicSalesClosed')
     })
 
     it('the registrar registers names for users who hold no ETH', async () => {
@@ -1158,7 +1158,7 @@ describe('launch lifecycle', () => {
           account: buyer,
           value: 2n * yearPriceUSD(6),
         }),
-      ).toBeRevertedWithCustomError('DirectRegistrationClosed')
+      ).toBeRevertedWithCustomError('PublicSalesClosed')
       await controller.write.setDirectRegistrationOpen([true], { account: guardian })
     })
 

@@ -123,7 +123,7 @@ contract SimplexController is
     error ZeroAddress();
     error NotBeneficiary();
     error NotOwnerOrBeneficiary();
-    error DirectRegistrationClosed();
+    error PublicSalesClosed();
     error OwnerMustBeCaller();
     error NotSponsor();
     error DisputeDaysOutOfRange(uint256 disputeDays);
@@ -276,9 +276,17 @@ contract SimplexController is
     /// @notice Open or close the payable registration path, so it is also the
     ///         pause switch. Held by the guardian as well as the
     ///         owner because an exploit in the payable path accrues harm per block.
-    function setDirectRegistrationOpen(bool open) external onlyOwnerOrBeneficiary {
-        directRegistrationOpen = open;
+    function setDirectRegistrationOpen(bool open) public onlyOwnerOrBeneficiary {
+        publicSalesOpen = open;
         emit DirectRegistrationOpenChanged(open);
+    }
+
+    function setPublicSalesOpen(bool open) external {
+        setDirectRegistrationOpen(open);
+    }
+
+    function directRegistrationOpen() external view returns (bool) {
+        return publicSalesOpen;
     }
 
     // --- Simplex admin functions ---
@@ -370,7 +378,6 @@ contract SimplexController is
             revert NftRequired();
     }
 
-    /// @dev The list price of `label` for `duration`, in attoUSD.
     /// @dev A re-registered name must not inherit the previous owner's records.
     ///      Nothing clears them on expiry: the registry keeps the node's resolver
     ///      pointer and the resolver keeps its data, so without this a squatter
@@ -393,6 +400,7 @@ contract SimplexController is
         }
     }
 
+    /// @dev The list price of `label` for `duration`, in attoUSD.
     function resolutionPriceUSD(
         string calldata label,
         uint256 duration
@@ -419,7 +427,7 @@ contract SimplexController is
     function register(
         Registration calldata registration
     ) public payable override nonReentrant {
-        if (!directRegistrationOpen) revert DirectRegistrationClosed();
+        if (!publicSalesOpen) revert PublicSalesClosed();
         if (registration.owner != msg.sender) revert OwnerMustBeCaller();
         if (registration.duration > MAX_REGISTRATION_DURATION)
             revert DurationTooLong(registration.duration);
@@ -674,7 +682,7 @@ contract SimplexController is
     /// @dev The resolver `registerReserved` points a brand's name at.
     address public defaultResolver;
     /// @dev Gates the payable path only. Credited and reserved registrations ignore it.
-    bool public directRegistrationOpen;
+    bool public publicSalesOpen;
     /// @dev Every resolver that has ever been the default, never cleared. The
     ///      set this contract may call `clearRecords` on: each entry is a
     ///      resolver we deployed and that trusts this controller, so the call

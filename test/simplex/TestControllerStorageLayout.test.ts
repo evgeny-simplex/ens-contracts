@@ -42,7 +42,7 @@ function changed(before: string[], after: string[]) {
 /**
  * The controller is upgradeable until its ProxyAdmin is renounced, so its
  * storage must stay append-only and the new governance state must pack as
- * designed: defaultResolver with directRegistrationOpen. A reordering that would
+ * designed: defaultResolver with publicSalesOpen. A reordering that would
  * silently corrupt a deployed proxy is detected by these assertions.
  */
 describe('controller storage layout', () => {
@@ -65,7 +65,7 @@ describe('controller storage layout', () => {
     ).toEqual(['beneficiary'])
   })
 
-  it('defaultResolver and directRegistrationOpen share one slot', async () => {
+  it('defaultResolver and publicSalesOpen share one slot', async () => {
     const { controller, resolver } = await load()
     const before = await snapshot(controller.address)
     await controller.write.setDirectRegistrationOpen([true], { account: owner })
@@ -93,7 +93,7 @@ describe('controller storage layout', () => {
       await snapshot(controller.address),
     )
 
-    // beneficiary, then the sponsor, then defaultResolver/directRegistrationOpen
+    // beneficiary, then the sponsor, then defaultResolver/publicSalesOpen
     expect(resolverSlot - beneficiarySlot).toBe(2)
 
     // and the reentrancy guard, the last pre-existing variable, sits just before

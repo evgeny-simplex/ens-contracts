@@ -71,7 +71,7 @@ describe('direct registration switch', () => {
         account: alice,
         value: 2n * YEAR_PRICE_USD,
       }),
-    ).toBeRevertedWithCustomError('DirectRegistrationClosed')
+    ).toBeRevertedWithCustomError('PublicSalesClosed')
 
     await controller.write.setDirectRegistrationOpen([true], { account: owner })
     await payableRegister(controller, 'opennow')
@@ -132,6 +132,21 @@ describe('direct registration switch', () => {
     const { controller } = await load()
     await expect(
       controller.write.setDirectRegistrationOpen([true], { account: alice }),
+    ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+  })
+
+  it('setPublicSalesOpen and publicSalesOpen act on the same switch', async () => {
+    const { controller } = await load()
+    await expect(
+      controller.write.setPublicSalesOpen([true], { account: guardian }),
+    )
+      .toEmitEvent('DirectRegistrationOpenChanged')
+      .withArgs({ open: true })
+    expect(await controller.read.directRegistrationOpen()).toBe(true)
+    await controller.write.setDirectRegistrationOpen([false], { account: owner })
+    expect(await controller.read.publicSalesOpen()).toBe(false)
+    await expect(
+      controller.write.setPublicSalesOpen([true], { account: alice }),
     ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
   })
 })

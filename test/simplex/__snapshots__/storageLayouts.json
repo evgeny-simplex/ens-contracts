@@ -94,7 +94,7 @@
     "165:0+20 SimplexController.beneficiary address",
     "166:0+20 SimplexController.sponsor address",
     "167:0+20 SimplexController.defaultResolver address",
-    "167:20+1 SimplexController.directRegistrationOpen bool",
+    "167:20+1 SimplexController.publicSalesOpen bool",
     "168:0+32 SimplexController.wasDefaultResolver mapping(address => bool)",
     "169:0+20 SimplexController.namePolicy address",
     "170:0+1376 SimplexController.__gap uint256[43]"

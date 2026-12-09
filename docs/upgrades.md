@@ -107,8 +107,8 @@ variables start at slot 151. After them come
 ```solidity
 address public beneficiary;
 address public sponsor;
-address public defaultResolver;                    // packs with `directRegistrationOpen`
-bool    public directRegistrationOpen;
+address public defaultResolver;                    // packs with `publicSalesOpen`
+bool    public publicSalesOpen;
 mapping(address => bool) public wasDefaultResolver;
 address public namePolicy;
 
