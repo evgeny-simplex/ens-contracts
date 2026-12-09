@@ -276,13 +276,9 @@ contract SimplexController is
     /// @notice Open or close the payable registration path, so it is also the
     ///         pause switch. Held by the guardian as well as the
     ///         owner because an exploit in the payable path accrues harm per block.
-    function setDirectRegistrationOpen(bool open) public onlyOwnerOrBeneficiary {
+    function setDirectRegistrationOpen(bool open) external onlyOwnerOrBeneficiary {
         publicSalesOpen = open;
         emit DirectRegistrationOpenChanged(open);
-    }
-
-    function setPublicSalesOpen(bool open) external {
-        setDirectRegistrationOpen(open);
     }
 
     function directRegistrationOpen() external view returns (bool) {
@@ -404,20 +400,15 @@ contract SimplexController is
     function resolutionPriceUSD(
         string calldata label,
         uint256 duration
-    ) public view returns (IPriceOracle.Price memory) {
-        return
-            prices.priceUSD(
-                label,
-                base.nameExpires(uint256(keccak256(bytes(label)))),
-                duration
-            );
+    ) external view returns (IPriceOracle.Price memory) {
+        return _resolutionPriceUSD(label, duration);
     }
 
     function rentPriceUSD(
         string calldata label,
         uint256 duration
     ) external view returns (IPriceOracle.Price memory) {
-        return resolutionPriceUSD(label, duration);
+        return _resolutionPriceUSD(label, duration);
     }
 
     /// @notice Register and pay for resolution. Gated by the direct
@@ -657,6 +648,18 @@ contract SimplexController is
             base.nameExpires(uint256(labelhash)),
             duration
         );
+    }
+
+    function _resolutionPriceUSD(
+        string calldata label,
+        uint256 duration
+    ) internal view returns (IPriceOracle.Price memory) {
+        return
+            prices.priceUSD(
+                label,
+                base.nameExpires(uint256(keccak256(bytes(label)))),
+                duration
+            );
     }
 
     function _available(

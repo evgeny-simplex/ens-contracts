@@ -135,18 +135,15 @@ describe('direct registration switch', () => {
     ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
   })
 
-  it('setPublicSalesOpen and publicSalesOpen act on the same switch', async () => {
+  it('emits DirectRegistrationOpenChanged, and publicSalesOpen reads the same switch', async () => {
     const { controller } = await load()
     await expect(
-      controller.write.setPublicSalesOpen([true], { account: guardian }),
+      controller.write.setDirectRegistrationOpen([true], { account: guardian }),
     )
       .toEmitEvent('DirectRegistrationOpenChanged')
       .withArgs({ open: true })
-    expect(await controller.read.directRegistrationOpen()).toBe(true)
+    expect(await controller.read.publicSalesOpen()).toBe(true)
     await controller.write.setDirectRegistrationOpen([false], { account: owner })
     expect(await controller.read.publicSalesOpen()).toBe(false)
-    await expect(
-      controller.write.setPublicSalesOpen([true], { account: alice }),
-    ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
   })
 })
