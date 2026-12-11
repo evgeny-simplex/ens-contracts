@@ -62,6 +62,13 @@ async function approve(ensRegistry: any, subnames: any, account: any) {
   await ensRegistry.write.setApprovalForAll([subnames.address, true], { account })
 }
 
+async function createFive(subnames: any) {
+  for (const label of ['one', 'two', 'three', 'four', 'five'])
+    await subnames.write.createSubname([ALICE_NODE, label], {
+      account: aliceAccount,
+    })
+}
+
 describe('SubnameRegistrar (soulbound)', () => {
   describe('createSubname', () => {
     it('creates a registrar-owned subname whose effective owner is the 2LD holder', async () => {
@@ -120,15 +127,22 @@ describe('SubnameRegistrar (soulbound)', () => {
     it('rejects a sixth subname of a name', async () => {
       const { ensRegistry, subnames } = await loadFixture()
       await approve(ensRegistry, subnames, aliceAccount)
-      for (const label of ['one', 'two', 'three', 'four', 'five'])
-        await subnames.write.createSubname([ALICE_NODE, label], {
-          account: aliceAccount,
-        })
+      await createFive(subnames)
       await expect(
         subnames.write.createSubname([ALICE_NODE, 'six'], {
           account: aliceAccount,
         }),
       ).toBeRevertedWithString('subname limit')
+      expect(await subnames.read.childrenLength([ALICE_NODE])).toBe(5n)
+    })
+
+    it('accepts re-creating one of five subnames', async () => {
+      const { ensRegistry, subnames } = await loadFixture()
+      await approve(ensRegistry, subnames, aliceAccount)
+      await createFive(subnames)
+      await subnames.write.createSubname([ALICE_NODE, 'one'], {
+        account: aliceAccount,
+      })
       expect(await subnames.read.childrenLength([ALICE_NODE])).toBe(5n)
     })
   })
@@ -255,10 +269,7 @@ describe('SubnameRegistrar (soulbound)', () => {
     it('frees the place of the deleted subname under the limit', async () => {
       const { ensRegistry, subnames } = await loadFixture()
       await approve(ensRegistry, subnames, aliceAccount)
-      for (const label of ['one', 'two', 'three', 'four', 'five'])
-        await subnames.write.createSubname([ALICE_NODE, label], {
-          account: aliceAccount,
-        })
+      await createFive(subnames)
       await subnames.write.deleteSubname([ALICE_NODE, 'one'], {
         account: aliceAccount,
       })
