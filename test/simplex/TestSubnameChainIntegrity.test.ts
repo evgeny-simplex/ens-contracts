@@ -170,6 +170,24 @@ describe('SubnameRegistrar chain integrity', () => {
     expect(await f.resolver.read.text([support, 'simplex.contact'])).toBe('')
   })
 
+  it('re-running createSubname on a live subname keeps its records', async () => {
+    const f = await loadFixture()
+    const mobile = subnode(ALICE_NODE, 'mobile')
+    await f.subnames.write.createSubname([ALICE_NODE, 'mobile'], {
+      account: aliceAccount,
+    })
+    await f.resolver.write.setText([mobile, 'simplex.contact', 'smp://alice'], {
+      account: aliceAccount,
+    })
+
+    await f.subnames.write.createSubname([ALICE_NODE, 'mobile'], {
+      account: aliceAccount,
+    })
+    expect(await f.resolver.read.text([mobile, 'simplex.contact'])).toBe(
+      'smp://alice',
+    )
+  })
+
   it('purge keeps the subnames of a 2LD that has merely lapsed, so a renewal keeps them', async () => {
     const f = await loadFixture()
     const mobile = subnode(ALICE_NODE, 'mobile')
