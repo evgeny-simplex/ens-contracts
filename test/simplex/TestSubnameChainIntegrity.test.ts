@@ -136,34 +136,6 @@ describe('SubnameRegistrar chain integrity', () => {
     ).rejects.toThrow('NotParentOwner')
   })
 
-  it('a pulled-out subname and everything under it stop counting, and re-creating it does not restore the subtree', async () => {
-    const f = await loadFixture()
-    const help = subnode(ALICE_NODE, 'help')
-    const support = subnode(help, 'support')
-    await f.subnames.write.createSubname([ALICE_NODE, 'help'], {
-      account: aliceAccount,
-    })
-    await f.subnames.write.createSubname([help, 'support'], {
-      account: aliceAccount,
-    })
-    expect(await f.subnames.read.ownerOf([BigInt(support)])).toBe(
-      getAddress(aliceAccount.address),
-    )
-
-    await pullOut(f, 'help')
-    await transferToBob(f)
-    expect(await f.subnames.read.ownerOf([BigInt(help)])).toBe(zeroAddress)
-    expect(await f.subnames.read.ownerOf([BigInt(support)])).toBe(zeroAddress)
-
-    await f.subnames.write.createSubname([ALICE_NODE, 'help'], {
-      account: bobAccount,
-    })
-    expect(await f.subnames.read.ownerOf([BigInt(help)])).toBe(
-      getAddress(bobAccount.address),
-    )
-    expect(await f.subnames.read.ownerOf([BigInt(support)])).toBe(zeroAddress)
-  })
-
   it('a node made directly in the registry has no controller', async () => {
     const f = await loadFixture()
     await f.ensRegistry.write.setSubnodeOwner(
@@ -175,36 +147,6 @@ describe('SubnameRegistrar chain integrity', () => {
         account: aliceAccount,
       }),
     ).rejects.toThrow('NotParentOwner')
-  })
-
-  it('re-creating a deleted middle subname does not restore its old children, and purge retires them', async () => {
-    const f = await loadFixture()
-    const team = subnode(ALICE_NODE, 'team')
-    const support = subnode(team, 'support')
-    await f.subnames.write.createSubname([ALICE_NODE, 'team'], {
-      account: aliceAccount,
-    })
-    await f.subnames.write.createSubname([team, 'support'], {
-      account: aliceAccount,
-    })
-    await f.resolver.write.setText([support, 'simplex.contact', 'smp://alice'], {
-      account: aliceAccount,
-    })
-    await f.subnames.write.deleteSubname([ALICE_NODE, 'team'], {
-      account: aliceAccount,
-    })
-    await transferToBob(f)
-
-    await f.subnames.write.createSubname([ALICE_NODE, 'team'], {
-      account: bobAccount,
-    })
-    expect(await f.subnames.read.ownerOf([BigInt(support)])).toBe(zeroAddress)
-
-    await f.subnames.write.purge([team, [labelhash('support')]], {
-      account: bobAccount,
-    })
-    expect(await f.ensRegistry.read.owner([support])).toBe(zeroAddress)
-    expect(await f.resolver.read.text([support, 'simplex.contact'])).toBe('')
   })
 
   it('creating over a node the registrar did not own clears its records', async () => {
@@ -226,31 +168,6 @@ describe('SubnameRegistrar chain integrity', () => {
       getAddress(bobAccount.address),
     )
     expect(await f.resolver.read.text([support, 'simplex.contact'])).toBe('')
-  })
-
-  it('re-running createSubname on a live subname keeps its records and children', async () => {
-    const f = await loadFixture()
-    const mobile = subnode(ALICE_NODE, 'mobile')
-    const work = subnode(mobile, 'work')
-    await f.subnames.write.createSubname([ALICE_NODE, 'mobile'], {
-      account: aliceAccount,
-    })
-    await f.subnames.write.createSubname([mobile, 'work'], {
-      account: aliceAccount,
-    })
-    await f.resolver.write.setText([mobile, 'simplex.contact', 'smp://alice'], {
-      account: aliceAccount,
-    })
-
-    await f.subnames.write.createSubname([ALICE_NODE, 'mobile'], {
-      account: aliceAccount,
-    })
-    expect(await f.resolver.read.text([mobile, 'simplex.contact'])).toBe(
-      'smp://alice',
-    )
-    expect(await f.subnames.read.ownerOf([BigInt(work)])).toBe(
-      getAddress(aliceAccount.address),
-    )
   })
 
   it('purge keeps the subnames of a 2LD that has merely lapsed, so a renewal keeps them', async () => {

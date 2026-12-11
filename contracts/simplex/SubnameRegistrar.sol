@@ -28,8 +28,7 @@ interface ISubnameRecordClearer {
 ///         Re-registration of a 2LD bumps a per-2LD `generation`
 ///         (`onReregister`, called by BaseRegistrar), which invalidates the
 ///         previous owner's subnames; their leftover storage is reclaimed by the
-///         permissionless `purge`. Depth is supported (subnames of subnames):
-///         `ownerOf` walks up the parent chain to the 2LD.
+///         permissionless `purge`.
 contract SubnameRegistrar is ISubnameRegistrar {
     /// @dev The ENS registry.
     ENS public immutable ens;
@@ -67,6 +66,7 @@ contract SubnameRegistrar is ISubnameRegistrar {
     /// @dev Max subname label byte-length (the DNS octet limit), matching the
     ///      2LD cap. Constant — the contract has no general owner.
     uint256 public constant MAX_LABEL_LENGTH = 63;
+    uint256 private constant MAX_SUBNAMES = 5;
 
     error NotParentOwner();
     error SignatureExpired();
@@ -77,6 +77,8 @@ contract SubnameRegistrar is ISubnameRegistrar {
     error NotBaseRegistrar();
     error AlreadyInitialised();
     error StaleSubnameMustBePurged(bytes32 node);
+    error NestedSubname();
+    error TooManySubnames(uint256 max);
 
     event SubnameCreated(
         bytes32 indexed parentNode,
@@ -211,6 +213,7 @@ contract SubnameRegistrar is ISubnameRegistrar {
         bytes32 parentNode,
         string calldata label
     ) internal returns (bytes32 node) {
+        if (parentOf[parentNode] != bytes32(0)) revert NestedSubname();
         // An empty label hashes to keccak256("") and namehashes back to the
         // parent, so `.alice.simplex` would be indexed as a child of itself.
         if (bytes(label).length == 0) revert EmptyLabel();
@@ -244,6 +247,8 @@ contract SubnameRegistrar is ISubnameRegistrar {
         parentOf[node] = parentNode;
         generationAt[node] = generation[parentNode];
         if (!childIndexed[node]) {
+            if (_children[parentNode].length >= MAX_SUBNAMES)
+                revert TooManySubnames(MAX_SUBNAMES);
             childIndexed[node] = true;
             _children[parentNode].push(labelhash);
         }

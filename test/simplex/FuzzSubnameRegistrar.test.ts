@@ -10,7 +10,7 @@ import {
 import { describe, it, expect } from 'vitest'
 
 // Seeded property/fuzz test for SubnameRegistrar index integrity. Over a random
-// sequence of create / repeat-create operations, the invariants are:
+// sequence of create / repeat-create / delete operations, the invariants are:
 //   - childrenLength == number of DISTINCT subnames indexed (dedup holds),
 //   - getChildren returns each distinct labelhash exactly once,
 //   - labelOf round-trips every indexed label,
@@ -72,11 +72,22 @@ describe('SubnameRegistrar (fuzz)', () => {
 
       for (let step = 0; step < 40; step++) {
         const label = labels[Math.floor(rnd() * labels.length)]
-        // create (or repeat-create, which must dedup)
-        await subnames.write.createSubname([ALICE_NODE, label], {
-          account: aliceAccount,
-        })
-        indexed.add(label)
+        const create = () =>
+          subnames.write.createSubname([ALICE_NODE, label], {
+            account: aliceAccount,
+          })
+        if (rnd() < 0.3) {
+          await subnames.write.deleteSubname([ALICE_NODE, label], {
+            account: aliceAccount,
+          })
+          indexed.delete(label)
+        } else if (indexed.has(label) || indexed.size < 5) {
+          // create (or repeat-create, which must dedup)
+          await create()
+          indexed.add(label)
+        } else {
+          await expect(create()).toBeRevertedWithCustomError('TooManySubnames')
+        }
       }
 
       // dedup invariant: childrenLength == distinct count
