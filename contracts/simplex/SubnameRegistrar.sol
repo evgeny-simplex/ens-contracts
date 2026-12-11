@@ -28,8 +28,7 @@ interface ISubnameRecordClearer {
 ///         Re-registration of a 2LD bumps a per-2LD `generation`
 ///         (`onReregister`, called by BaseRegistrar), which invalidates the
 ///         previous owner's subnames; their leftover storage is reclaimed by the
-///         permissionless `purge`. Depth is supported (subnames of subnames):
-///         `ownerOf` walks up the parent chain to the 2LD.
+///         permissionless `purge`.
 contract SubnameRegistrar is ISubnameRegistrar {
     /// @dev The ENS registry.
     ENS public immutable ens;
@@ -244,7 +243,11 @@ contract SubnameRegistrar is ISubnameRegistrar {
         parentOf[node] = parentNode;
         generationAt[node] = generation[parentNode];
         if (!childIndexed[node]) {
-            require(parentOf[parentNode] == bytes32(0) && _children[parentNode].length < 5, "subname limit");
+            require(
+                parentOf[parentNode] == bytes32(0) &&
+                    _children[parentNode].length < 5,
+                "subname limit"
+            );
             childIndexed[node] = true;
             _children[parentNode].push(labelhash);
         }
