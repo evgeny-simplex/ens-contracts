@@ -664,14 +664,14 @@ describe('SimplexController', () => {
         account: ownerAccount,
       })
 
-      // Seed the controller with some balance; anyone may trigger withdraw.
+      // Seed the controller with some balance; the owner triggers withdraw.
       await testClient.setBalance({
         address: gasHogOwnedController.address,
         value: 1_000_000_000_000_000_000n,
       })
 
-      await gasHogOwnedController.write.withdraw([], {
-        account: registrantAccount,
+      await gasHogOwnedController.write.withdraw([1_000_000_000_000_000_000n], {
+        account: ownerAccount,
       })
 
       expect(await gasHog.read.lastReceived()).toBeGreaterThan(0n)
@@ -1407,7 +1407,7 @@ describe('SimplexController', () => {
         account: ownerAccount,
       })
       expect(await publicClient.getBalance({ address: controller.address })).toBe(0n)
-      await controller.write.withdraw({ account: ownerAccount })
+      await controller.write.withdraw([0n], { account: ownerAccount })
       expect(await publicClient.getBalance({ address: controller.address })).toBe(0n)
     })
 
@@ -1568,7 +1568,7 @@ describe('SimplexController', () => {
         value: 1_000_000_000_000_000_000n,
       })
       await expect(
-        controller.write.withdraw({ account: registrantAccount }),
+        controller.write.withdraw([1_000_000_000_000_000_000n], { account: ownerAccount }),
       ).toBeRevertedWithCustomError('TransferFailed')
     })
 

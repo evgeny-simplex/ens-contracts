@@ -47,18 +47,47 @@ describe('beneficiary', () => {
     ).toBeRevertedWithCustomError('ZeroAddress')
   })
 
-  it('withdraw pays the beneficiary, not the owner, and anyone may call it', async () => {
+  it('withdraw pays the amount to the beneficiary, not the owner, when the owner calls it', async () => {
     const { controller } = await load()
     await testClient.setBalance({
       address: controller.address,
       value: parseEther('1'),
     })
     const before = await publicClient.getBalance({ address: guardian.address })
-    await controller.write.withdraw({ account: alice })
+    await controller.write.withdraw([parseEther('0.4')], { account: owner })
     const after = await publicClient.getBalance({ address: guardian.address })
-    expect(after - before).toBe(parseEther('1'))
+    expect(after - before).toBe(parseEther('0.4'))
+    expect(await publicClient.getBalance({ address: controller.address })).toBe(
+      parseEther('0.6'),
+    )
+  })
+
+  it('withdraw is called by the beneficiary too, and by nobody else', async () => {
+    const { controller } = await load()
+    await testClient.setBalance({
+      address: controller.address,
+      value: parseEther('1'),
+    })
+    await expect(
+      controller.write.withdraw([parseEther('1')], { account: alice }),
+    ).toBeRevertedWithCustomError('NotOwnerOrBeneficiary')
+    await controller.write.withdraw([parseEther('1')], { account: guardian })
     expect(await publicClient.getBalance({ address: controller.address })).toBe(
       0n,
+    )
+  })
+
+  it('withdraw of more than the balance reverts, and pays nothing', async () => {
+    const { controller } = await load()
+    await testClient.setBalance({
+      address: controller.address,
+      value: parseEther('1'),
+    })
+    await expect(
+      controller.write.withdraw([parseEther('1') + 1n], { account: owner }),
+    ).toBeRevertedWithCustomError('InsufficientBalance')
+    expect(await publicClient.getBalance({ address: controller.address })).toBe(
+      parseEther('1'),
     )
   })
 })

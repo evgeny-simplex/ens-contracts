@@ -103,6 +103,7 @@ contract SimplexController is
     error UnexpiredCommitmentExists(bytes32 commitment);
     error InsufficientValue();
     error TransferFailed();
+    error InsufficientBalance(uint256 amount, uint256 balance);
     struct SimplexConfig {
         bytes32 tldNode;
         string tldSuffix;
@@ -624,12 +625,14 @@ contract SimplexController is
         base.unregister(uint256(labelhash), until);
     }
 
-    /// @notice Pays the beneficiary, never `owner()`, so revenue is independent of
-    ///         the admin key. Permissionless to call.
-    function withdraw() public nonReentrant {
+    /// @notice Pays `amount` to the beneficiary, never `owner()`, so revenue is independent of
+    ///         the admin key. Callable by the owner and the beneficiary.
+    function withdraw(uint256 amount) public nonReentrant onlyOwnerOrBeneficiary {
         address payee = beneficiary;
         if (payee == address(0)) revert ZeroAddress();
-        (bool ok, ) = payable(payee).call{value: address(this).balance}("");
+        uint256 balance = address(this).balance;
+        if (amount > balance) revert InsufficientBalance(amount, balance);
+        (bool ok, ) = payable(payee).call{value: amount}("");
         if (!ok) revert TransferFailed();
     }
 

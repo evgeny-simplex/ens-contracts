@@ -10,7 +10,7 @@ interface ISimplexReentry {
 
     function commit(bytes32 commitment) external;
 
-    function withdraw() external;
+    function withdraw(uint256 amount) external;
 }
 
 /// @dev Test-only malicious resolver. `SimplexController.register` invokes
@@ -43,7 +43,7 @@ contract ReentrantResolver {
         } else if (mode == 1) {
             controller.commit(bytes32(0));
         } else {
-            controller.withdraw();
+            controller.withdraw(0);
         }
         return new bytes[](0);
     }
