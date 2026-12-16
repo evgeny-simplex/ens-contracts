@@ -3,6 +3,7 @@ import { labelhash, namehash, zeroHash, zeroAddress, keccak256, toHex } from 'vi
 import { describe, it, expect } from 'vitest'
 
 import { DAY } from '../fixtures/constants.js'
+import { stackDeployment } from './fixtures/namesV2.js'
 
 const connection = await hre.network.connect()
 const publicClient = await connection.viem.getPublicClient()
@@ -16,10 +17,18 @@ const FAR_FUTURE = 4102444800n
 const NODE = namehash('alicechat.simplex')
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
-  const baseRegistrar = await connection.viem.deployContract(
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
+  const { contract: baseRegistrar } = await stack.behindProxy(
     'BaseRegistrarImplementation',
     [ensRegistry.address, namehash('simplex')],
+    ownerAccount.address,
+    [ensRegistry.address, namehash('simplex'), ownerAccount.address],
   )
   await ensRegistry.write.setSubnodeOwner([
     zeroHash,
@@ -43,18 +52,18 @@ async function fixture() {
     labelhash('addr'),
     reverseRegistrar.address,
   ])
-  const resolver = await connection.viem.deployContract('SimplexResolver', [
-    ensRegistry.address,
-    zeroAddress,
+  const { contract: resolver } = await stack.behindProxy(
+    'SimplexResolver',
+    [ensRegistry.address, zeroAddress, ownerAccount.address, zeroAddress],
     ownerAccount.address,
-    zeroAddress,
-  ])
+  )
   await baseRegistrar.write.registerWithLabel([
     'alicechat',
     aliceAccount.address,
     DURATION,
     0n,
   ])
+  await stack.upgrade()
   return { ensRegistry, baseRegistrar, resolver }
 }
 

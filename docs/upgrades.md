@@ -280,23 +280,32 @@ it is moved and `__gap` is untouched.
 - [ ] **Run the test suite on the stack upgraded from the previous release.**
       Before a batch is proposed, `PREVIOUS_RELEASE` in the job `upgraded` of
       `.github/workflows/simplex.yml` names the tag of this repository that
-      mainnet runs, and the list at the end of `deployNamesV2`
-      (`test/simplex/fixtures/namesV2.ts`) starts with the batch's proxies, in
-      the batch's order. The job checks out that tag in a git worktree outside
-      the checkout of the repository and compiles it. With
-      `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `deployNamesV2` deploys
-      the price oracle and the eight contracts with their proxies from it, and
-      the calls that connect them are made to that code. Each proxy whose
-      implementation differs from the current build in its creation code
-      without the metadata is then upgraded to the current build through its
-      `ProxyAdmin` with empty `data`, in the order of that list, and the names
-      of the upgraded proxies are printed. The suite then runs: the tests that
-      call `deployNamesV2` on that stack, the others on the current build. The
-      previous version is built from its tag and the current one from the
-      branch, so the tree contains the sources of the current version only.
-- [ ] **Rehearse the batch on a mainnet fork** in
-      brenzi/simplex-namespace-contract, against the deployed state, before the
-      batch is proposed.
+      mainnet runs, and `RELEASE_BATCH` beside it lists the batch's proxies by
+      contract name, in the batch's order. The job checks out that tag in a git
+      worktree outside the checkout of the repository and compiles it. With
+      `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `stackDeployment`
+      (`test/simplex/fixtures/namesV2.ts`) deploys from it, in the setup of
+      each test file in `test/simplex`, the eight contracts behind their
+      proxies, and `SimplexPriceOracle` and `MetadataRenderer` without one. The
+      setup's calls are made to that code. At the end of each setup, the run
+      fails unless the proxies whose implementation differs from the current
+      build, in its creation code without the metadata, are the batch's proxies
+      among those of the setup; these are then upgraded to the current build
+      through their `ProxyAdmin`s with empty `data`, in the batch's order, and
+      each upgrade is printed. The tests then run on that stack. Other
+      contracts, the contracts that a test deploys itself, and the upstream
+      tests use the current build. The previous version is built from its tag
+      and the current one from the branch, so the tree contains the sources of
+      the current version only.
+- [ ] **Rehearse the batch on a mainnet fork.**
+      `RELEASE=<name> node scripts/rehearse-release.mjs` of
+      simplex-chat/simplex-namespace-contract executes each batch of the
+      release as signed, on a fork of mainnet at its latest block, on the code
+      and state deployed there. It checks the implementation slot of each
+      upgraded proxy, reads the getters of the upgraded contracts and the values
+      the release names before and after the batch, and runs the release's own
+      checks. The state that mainnet holds before the batch is tested by this
+      rehearsal.
 - [ ] **Run `test/simplex/TestControllerStorageLayout.test.ts`.** In it, raw
       slots of a deployed proxy are read, and the packing and the reserved
       slots are asserted directly.
@@ -358,14 +367,9 @@ it is moved and `__gap` is untouched.
       `INTENDED` is sent after that contract's upgrade, or with it in one Safe
       MultiSend batch. A changed signature is a dropped and an added function
       at once, so the upgrades of the contract and of its callers are sent in
-      one batch, simulated on a mainnet fork before it is proposed. Such a
-      batch is prepared by the batch extension of `scripts/prepare-upgrade.mjs`
-      delivered with the tooling of #51 (brenzi/simplex-namespace-contract#19),
-      before #51's batch: each candidate is prepared, the Safe MultiSend is
-      assembled and simulated on a mainnet fork with the admin Safe
-      impersonated, and each implementation slot is compared with its
-      candidate. The same simulation and comparison are applied to every single
-      upgrade. A function that the names service or the dApp calls is dropped
+      one batch, rehearsed on a mainnet fork before it is proposed, as the item
+      "Rehearse the batch on a mainnet fork" states. A function that the names
+      service or the dApp calls is dropped
       only after they call its successor, except by the replacement way of
       invariant 5, named in the upgrade's plan.
 - [ ] **Keep the EIP-712 pin tests.** The six domains are pinned by

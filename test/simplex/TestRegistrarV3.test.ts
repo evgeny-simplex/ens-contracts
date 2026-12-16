@@ -10,6 +10,7 @@ import {
 import { describe, it, expect } from 'vitest'
 
 import { DAY } from '../fixtures/constants.js'
+import { stackDeployment } from './fixtures/namesV2.js'
 
 const connection = await hre.network.connect()
 const publicClient = await connection.viem.getPublicClient()
@@ -22,10 +23,18 @@ const otherAccount = otherClient.account
 const DURATION = 365n * DAY
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
-  const baseRegistrar = await connection.viem.deployContract(
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
+  const { contract: baseRegistrar } = await stack.behindProxy(
     'BaseRegistrarImplementation',
     [ensRegistry.address, namehash('testing')],
+    ownerAccount.address,
+    [ensRegistry.address, namehash('testing'), ownerAccount.address],
   )
   // Registrar must own the TLD node for the `live` modifier to pass.
   await ensRegistry.write.setSubnodeOwner([
@@ -35,9 +44,11 @@ async function fixture() {
   ])
   // Drive registration directly from the owner account, acting as a controller.
   await baseRegistrar.write.addController([ownerAccount.address])
-  const renderer = await connection.viem.deployContract('MetadataRenderer', [
-    '.testing',
-  ])
+  const renderer = await connection.viem.getContractAt(
+    'MetadataRenderer',
+    await stack.deploy('MetadataRenderer', ['.testing']),
+  )
+  await stack.upgrade()
   return { ensRegistry, baseRegistrar, renderer }
 }
 

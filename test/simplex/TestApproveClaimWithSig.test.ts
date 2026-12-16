@@ -11,7 +11,7 @@ import {
 import { describe, it, expect } from 'vitest'
 
 import { DAY } from '../fixtures/constants.js'
-import { FAR_FUTURE, signIntent } from './fixtures/namesV2.js'
+import { FAR_FUTURE, signIntent, stackDeployment } from './fixtures/namesV2.js'
 
 const connection = await hre.network.connect()
 const publicClient = await connection.viem.getPublicClient()
@@ -25,10 +25,18 @@ const relayer = relayerClient.account
 const DURATION = 365n * DAY
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
-  const baseRegistrar = await connection.viem.deployContract(
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
+  const { contract: baseRegistrar } = await stack.behindProxy(
     'BaseRegistrarImplementation',
     [ensRegistry.address, namehash('simplex')],
+    ownerAccount.address,
+    [ensRegistry.address, namehash('simplex'), ownerAccount.address],
   )
   await ensRegistry.write.setSubnodeOwner([
     zeroHash,
@@ -42,6 +50,7 @@ async function fixture() {
     DURATION,
     0n,
   ])
+  await stack.upgrade()
   return { ensRegistry, baseRegistrar }
 }
 

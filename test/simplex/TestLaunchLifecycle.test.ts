@@ -17,7 +17,6 @@ import {
   acceptGeneralTermsForRenewal,
   commitUnderGeneralTerms,
   COMMUNITY_TERMS_LINK,
-  deployBehindProxy,
   FAR_FUTURE,
   GENERAL_TERMS,
   GENERAL_TERMS_LINK,
@@ -32,6 +31,7 @@ import {
   signGeneralTermsForRenewal,
   signIntent,
   signRegistration,
+  stackDeployment,
   storageLayout,
   YEAR,
   yearPriceUSD,
@@ -57,6 +57,7 @@ const NONE = 0 // SimplexNamePolicy.Reason.None
 const connection = await hre.network.connect()
 const publicClient = await connection.viem.getPublicClient()
 const testClient = await connection.viem.getTestClient()
+const stack = stackDeployment(connection)
 const [
   deployClient,
   adminClient,
@@ -150,8 +151,7 @@ async function deployProxied<ContractName extends Proxied>(
   ...initialize: NoInfer<InitializeParameters<ContractName>>
 ) {
   proxied[name] = {
-    ...(await deployBehindProxy(
-      connection,
+    ...(await stack.behindProxy(
       name,
       constructorArgs,
       admin.address,
@@ -179,13 +179,19 @@ describe('launch lifecycle', () => {
         [ens.address, TLD_NODE, deployKey.address],
       )
       dummyOracle = await viem.deployContract('DummyOracle', [100000000n])
-      priceOracle = await viem.deployContract('SimplexPriceOracle', [
-        dummyOracle.address,
-        8,
-        PRICE_BASE,
-        PRICE_EXCEPTIONS,
-      ])
-      renderer = await viem.deployContract('MetadataRenderer', [`.${TLD}`])
+      priceOracle = await viem.getContractAt(
+        'SimplexPriceOracle',
+        await stack.deploy('SimplexPriceOracle', [
+          dummyOracle.address,
+          8,
+          PRICE_BASE,
+          PRICE_EXCEPTIONS,
+        ]),
+      )
+      renderer = await viem.getContractAt(
+        'MetadataRenderer',
+        await stack.deploy('MetadataRenderer', [`.${TLD}`]),
+      )
 
       controller = await deployProxied(
         'SimplexController',
@@ -229,6 +235,12 @@ describe('launch lifecycle', () => {
         ens.address,
         gatewayProvider.address,
       ])
+      await stack.upgrade()
+      for (const name of EIGHT_PROXIES)
+        proxied[name].implementation = await viem.getContractAt(
+          name,
+          await implementationOf(connection, proxied[name].contract.address),
+        )
     })
 
     it('gives the TLD to the registrar from the root', async () => {

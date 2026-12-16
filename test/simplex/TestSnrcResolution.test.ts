@@ -11,6 +11,7 @@ import { describe, it, expect } from 'vitest'
 
 import { dnsEncodeName } from '../fixtures/dnsEncodeName.js'
 import { PROFILE_ABI } from '../utils/resolutions.js'
+import { stackDeployment } from './fixtures/namesV2.js'
 
 // End-to-end resolution test standing in for the off-chain SNRC resolver
 // (simplexmq scripts/resolver/snrc-resolve.py): it registers a 2LD and a
@@ -42,7 +43,13 @@ const splitLinks = (value: string): string[] =>
     .filter(Boolean)
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
 
   // owner -> testing -> foobar.testing, with alice holding the 2LD. alice's
   // registry ownership of the 2LD node stands in for "alice holds the 2LD NFT"
@@ -78,18 +85,23 @@ async function fixture() {
 
   // SubnameRegistrar(ens, baseRegistrar). ownerAccount stands in as the
   // BaseRegistrar so the test can drive subname creation directly.
-  const subnames = await connection.viem.deployContract('SubnameRegistrar', [
-    ensRegistry.address,
+  const { contract: subnames } = await stack.behindProxy(
+    'SubnameRegistrar',
+    [ensRegistry.address, ownerAccount.address],
     ownerAccount.address,
-  ])
+  )
   // SimplexResolver, wired with nameWrapper = subnames so it authorises
   // subname records against subnames.ownerOf.
-  const resolver = await connection.viem.deployContract('SimplexResolver', [
-    ensRegistry.address,
-    subnames.address,
-    zeroAddress,
-    reverseRegistrar.address,
-  ])
+  const { contract: resolver } = await stack.behindProxy(
+    'SimplexResolver',
+    [
+      ensRegistry.address,
+      subnames.address,
+      zeroAddress,
+      reverseRegistrar.address,
+    ],
+    ownerAccount.address,
+  )
   await subnames.write.setResolver([resolver.address])
   await subnames.write.onExpiryChanged([NAME_NODE, 2n ** 64n], { account: ownerAccount })
 
@@ -100,9 +112,10 @@ async function fixture() {
     'GatewayProvider',
     [ownerAccount.address, ['x-batch-gateway:true']],
   )
-  const universalResolver = await connection.viem.deployContract(
+  const { contract: universalResolver } = await stack.behindProxy(
     'UniversalResolver',
     [ownerAccount.address, ensRegistry.address, batchGatewayProvider.address],
+    ownerAccount.address,
   )
 
   // --- register the 2LD's records ---
@@ -126,6 +139,7 @@ async function fixture() {
     { account: aliceAccount },
   )
 
+  await stack.upgrade()
   return { universalResolver }
 }
 

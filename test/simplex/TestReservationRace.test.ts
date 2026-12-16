@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 
 import {
   AMPLE_CREDITS,
-  deployBehindProxy,
   deployNamePolicy,
   deployNamesV2,
   MIN_REGISTRATION,
   registration,
   signRegistration,
+  stackDeployment,
   yearPriceUSD,
 } from './fixtures/namesV2.js'
 
@@ -32,8 +32,8 @@ async function fixture() {
     owner: owner.address,
     beneficiary: guardian.address,
   })
-  const { contract: controller } = await deployBehindProxy(
-    connection,
+  const stack = stackDeployment(connection)
+  const { contract: controller } = await stack.behindProxy(
     'SimplexController',
     [],
     owner.address,
@@ -56,22 +56,23 @@ async function fixture() {
   await f.baseRegistrar.write.addController([controller.address])
   await controller.write.setBeneficiary([guardian.address], { account: owner })
   await controller.write.setDirectRegistrationOpen([true], { account: owner })
-  const { contract: sponsor } = await deployBehindProxy(
-    connection,
+  const { contract: sponsor } = await stack.behindProxy(
     'SimplexSponsor',
     [controller.address],
     owner.address,
   )
   await controller.write.setSponsor([sponsor.address], { account: owner })
-  await sponsor.write.setRegistrarCredits(
-    [registrar.address, AMPLE_CREDITS],
-    { account: guardian },
-  )
   const { namePolicy } = await deployNamePolicy(
     connection,
     controller,
     f.baseRegistrar,
     owner.address,
+    stack,
+  )
+  await stack.upgrade()
+  await sponsor.write.setRegistrarCredits(
+    [registrar.address, AMPLE_CREDITS],
+    { account: guardian },
   )
   return { ...f, controller, sponsor, namePolicy }
 }

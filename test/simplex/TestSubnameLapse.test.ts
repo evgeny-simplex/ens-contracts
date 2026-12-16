@@ -10,6 +10,8 @@ import {
 } from 'viem'
 import { describe, it, expect } from 'vitest'
 
+import { stackDeployment } from './fixtures/namesV2.js'
+
 // Review fixes for the subname half of H1 (a revived subname inheriting the
 // previous 2LD owner's records) and M1 (an expired 2LD keeping authority over
 // its subtree, because registry ownership outlives the registration).
@@ -32,7 +34,13 @@ function subnode(parent: `0x${string}`, label: string) {
 }
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
   await ensRegistry.write.setSubnodeOwner([
     zeroHash,
     labelhash('testing'),
@@ -43,16 +51,16 @@ async function fixture() {
     labelhash('alice'),
     aliceAccount.address,
   ])
-  const subnames = await connection.viem.deployContract('SubnameRegistrar', [
-    ensRegistry.address,
+  const { contract: subnames } = await stack.behindProxy(
+    'SubnameRegistrar',
+    [ensRegistry.address, ownerAccount.address],
     ownerAccount.address,
-  ])
-  const resolver = await connection.viem.deployContract('SimplexResolver', [
-    ensRegistry.address,
-    subnames.address,
-    zeroAddress,
-    zeroAddress,
-  ])
+  )
+  const { contract: resolver } = await stack.behindProxy(
+    'SimplexResolver',
+    [ensRegistry.address, subnames.address, zeroAddress, zeroAddress],
+    ownerAccount.address,
+  )
   await subnames.write.setResolver([resolver.address])
   // The 2LD owner approves the registrar so it may write the subnode.
   await ensRegistry.write.setApprovalForAll([subnames.address, true], {
@@ -62,6 +70,7 @@ async function fixture() {
   await subnames.write.onExpiryChanged([ALICE_NODE, FAR_FUTURE], {
     account: ownerAccount,
   })
+  await stack.upgrade()
   return { ensRegistry, subnames, resolver }
 }
 const load = () => connection.networkHelpers.loadFixture(fixture)

@@ -1,6 +1,8 @@
 import hre from 'hardhat'
 import { describe, it, expect } from 'vitest'
 
+import { stackDeployment } from './fixtures/namesV2.js'
+
 // Seeded property/fuzz test for MetadataRenderer. The contract parses an
 // attacker-controlled label into JSON + SVG, so the invariants are:
 //   1. the output is always a valid JSON data URI (no JSON injection),
@@ -12,9 +14,10 @@ import { describe, it, expect } from 'vitest'
 const connection = await hre.network.connect()
 
 async function fixture() {
-  const renderer = await connection.viem.deployContract('MetadataRenderer', [
-    '.testing',
-  ])
+  const renderer = await connection.viem.getContractAt(
+    'MetadataRenderer',
+    await stackDeployment(connection).deploy('MetadataRenderer', ['.testing']),
+  )
   return { renderer }
 }
 const loadFixture = async () => connection.networkHelpers.loadFixture(fixture)

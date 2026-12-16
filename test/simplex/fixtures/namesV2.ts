@@ -130,77 +130,6 @@ const deployCurrent =
     (await connection.viem.deployContract(contractName, constructorArgs))
       .address
 
-const PREVIOUS_RELEASE_ARTIFACTS = process.env.PREVIOUS_RELEASE_ARTIFACTS
-
-const withoutMetadata = (code: string) =>
-  code.slice(0, -2 * (2 + parseInt(code.slice(-4), 16)))
-
-function previousRelease(connection: NetworkConnection, artifacts: string) {
-  const deployed: {
-    address: `0x${string}`
-    contractName: keyof ContractAbis
-    deployCandidate: () => Promise<{ address: `0x${string}` }>
-  }[] = []
-  const artifact = async (contractName: keyof ContractAbis) => {
-    const { sourceName } = await hre.artifacts.readArtifact(contractName)
-    return JSON.parse(
-      await readFile(
-        join(artifacts, sourceName, `${contractName}.json`),
-        'utf8',
-      ),
-    )
-  }
-  const changed = async (contractName: keyof ContractAbis) =>
-    withoutMetadata(
-      (await hre.artifacts.readArtifact(contractName)).bytecode,
-    ) !== withoutMetadata((await artifact(contractName)).bytecode)
-
-  const deploy: Deploy = async (contractName, constructorArgs) => {
-    const { abi, bytecode } = await artifact(contractName)
-    const [deployer] = await connection.viem.getWalletClients()
-    const publicClient = await connection.viem.getPublicClient()
-    const { contractAddress } = await publicClient.waitForTransactionReceipt({
-      hash: await deployer.deployContract({
-        abi,
-        bytecode,
-        args: constructorArgs,
-      }),
-    })
-    const address = getAddress(contractAddress!)
-    deployed.push({
-      address,
-      contractName,
-      deployCandidate: () =>
-        connection.viem.deployContract(contractName, constructorArgs),
-    })
-    return address
-  }
-
-  const upgrade = async (
-    owner: `0x${string}`,
-    proxies: { address: `0x${string}` }[],
-  ) => {
-    const upgraded: string[] = []
-    for (const { address: proxy } of proxies) {
-      const implementation = await implementationOf(connection, proxy)
-      const { contractName, deployCandidate } = deployed.find(
-        ({ address }) => address === implementation,
-      )!
-      if (await changed(contractName)) {
-        const proxyAdmin = await proxyAdminOf(connection, proxy)
-        await proxyAdmin.write.upgradeAndCall(
-          [proxy, (await deployCandidate()).address, '0x'],
-          { account: owner },
-        )
-        upgraded.push(contractName)
-      }
-    }
-    console.log(`Upgraded from the previous release: ${upgraded.join(', ')}`)
-  }
-
-  return { deploy, upgrade }
-}
-
 async function deployBehindProxyWith<ContractName extends keyof ContractAbis>(
   connection: NetworkConnection,
   deploy: Deploy,
@@ -250,6 +179,166 @@ export async function deployBehindProxy<
     ...initialize,
   )
 }
+
+export type Stack = {
+  deploy: Deploy
+  behindProxy: <ContractName extends keyof ContractAbis>(
+    contractName: ContractName,
+    constructorArgs: ConstructorArgs<ContractName>,
+    initialOwner: `0x${string}`,
+    ...initialize: NoInfer<InitializeParameters<ContractName>>
+  ) => ReturnType<typeof deployBehindProxyWith<ContractName>>
+  upgrade: () => Promise<void>
+}
+
+export function currentStack(connection: NetworkConnection): Stack {
+  const deploy = deployCurrent(connection)
+  return {
+    deploy,
+    behindProxy: (contractName, constructorArgs, initialOwner, ...initialize) =>
+      deployBehindProxyWith(
+        connection,
+        deploy,
+        contractName,
+        constructorArgs,
+        initialOwner,
+        ...initialize,
+      ),
+    upgrade: async () => {},
+  }
+}
+
+const PREVIOUS_RELEASE_ARTIFACTS = process.env.PREVIOUS_RELEASE_ARTIFACTS
+const RELEASE_BATCH = (process.env.RELEASE_BATCH ?? '')
+  .split(/\s+/)
+  .filter((contractName) => contractName !== '')
+
+const withoutMetadata = (code: string) =>
+  code.slice(0, -2 * (2 + parseInt(code.slice(-4), 16)))
+
+function previousStack(
+  connection: NetworkConnection,
+  artifacts: string,
+): Stack {
+  const deployed: {
+    address: `0x${string}`
+    contractName: keyof ContractAbis
+    deployCandidate: () => Promise<{ address: `0x${string}` }>
+  }[] = []
+  const proxies: { address: `0x${string}`; owner: `0x${string}` }[] = []
+  const artifact = async (contractName: keyof ContractAbis) => {
+    const { sourceName } = await hre.artifacts.readArtifact(contractName)
+    return JSON.parse(
+      await readFile(
+        join(artifacts, sourceName, `${contractName}.json`),
+        'utf8',
+      ),
+    )
+  }
+  const changed = async (contractName: keyof ContractAbis) =>
+    withoutMetadata(
+      (await hre.artifacts.readArtifact(contractName)).bytecode,
+    ) !== withoutMetadata((await artifact(contractName)).bytecode)
+
+  const deploy: Deploy = async (contractName, constructorArgs) => {
+    const { abi, bytecode } = await artifact(contractName)
+    const [deployer] = await connection.viem.getWalletClients()
+    const publicClient = await connection.viem.getPublicClient()
+    const { contractAddress } = await publicClient.waitForTransactionReceipt({
+      hash: await deployer.deployContract({
+        abi,
+        bytecode,
+        args: constructorArgs,
+      }),
+    })
+    const address = getAddress(contractAddress!)
+    deployed.push({
+      address,
+      contractName,
+      deployCandidate: () =>
+        connection.viem.deployContract(contractName, constructorArgs),
+    })
+    return address
+  }
+
+  const upgrade = async () => {
+    const stack = await Promise.all(
+      proxies.map(async ({ address: proxy, owner }) => {
+        const implementation = await implementationOf(connection, proxy)
+        const previous = deployed.find(
+          ({ address }) => address === implementation,
+        )
+        if (!previous)
+          throw new Error(
+            `${proxy}: implementation ${implementation} is not of the previous release`,
+          )
+        return {
+          proxy,
+          owner,
+          ...previous,
+          changed: await changed(previous.contractName),
+        }
+      }),
+    )
+    const changedNames = [
+      ...new Set(
+        stack
+          .filter(({ changed }) => changed)
+          .map(({ contractName }) => contractName),
+      ),
+    ]
+    const batch = RELEASE_BATCH.filter((name) =>
+      stack.some(({ contractName }) => contractName === name),
+    )
+    if ([...changedNames].sort().join() !== [...batch].sort().join())
+      throw new Error(
+        `Release batch: ${batch.join(
+          ', ',
+        )}; changed since the previous release: ${changedNames.join(', ')}`,
+      )
+    for (const name of batch)
+      for (const { proxy, owner, deployCandidate } of stack.filter(
+        ({ contractName }) => contractName === name,
+      )) {
+        const proxyAdmin = await proxyAdminOf(connection, proxy)
+        await proxyAdmin.write.upgradeAndCall(
+          [proxy, (await deployCandidate()).address, '0x'],
+          { account: owner },
+        )
+        console.log(`Upgraded ${name} from the previous release`)
+      }
+  }
+
+  return {
+    deploy,
+    behindProxy: async (
+      contractName,
+      constructorArgs,
+      initialOwner,
+      ...initialize
+    ) => {
+      const deployment = await deployBehindProxyWith(
+        connection,
+        deploy,
+        contractName,
+        constructorArgs,
+        initialOwner,
+        ...initialize,
+      )
+      proxies.push({
+        address: deployment.contract.address,
+        owner: initialOwner,
+      })
+      return deployment
+    },
+    upgrade,
+  }
+}
+
+export const stackDeployment = (connection: NetworkConnection) =>
+  PREVIOUS_RELEASE_ARTIFACTS === undefined
+    ? currentStack(connection)
+    : previousStack(connection, PREVIOUS_RELEASE_ARTIFACTS)
 
 export type StorageMember = {
   label: string
@@ -350,22 +439,14 @@ export async function deployNamesV2(
 ) {
   const viem = connection.viem
   const [deployer] = await viem.getWalletClients()
-  const previous =
-    PREVIOUS_RELEASE_ARTIFACTS === undefined
-      ? undefined
-      : previousRelease(connection, PREVIOUS_RELEASE_ARTIFACTS)
-  const deploy = previous?.deploy ?? deployCurrent(connection)
-  const { contract: ens } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const stack = stackDeployment(connection)
+  const { contract: ens } = await stack.behindProxy(
     'ENSRegistry',
     [],
     accounts.owner,
     [deployer.account.address],
   )
-  const { contract: baseRegistrar } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const { contract: baseRegistrar } = await stack.behindProxy(
     'BaseRegistrarImplementation',
     [ens.address, TLD_NODE],
     accounts.owner,
@@ -380,7 +461,7 @@ export async function deployNamesV2(
   const dummyOracle = await viem.deployContract('DummyOracle', [100000000n])
   const priceOracle = await viem.getContractAt(
     'SimplexPriceOracle',
-    await deploy('SimplexPriceOracle', [
+    await stack.deploy('SimplexPriceOracle', [
       dummyOracle.address,
       8, // feed decimals: DummyOracle mimics Chainlink's 8
       PRICE_BASE,
@@ -388,9 +469,7 @@ export async function deployNamesV2(
     ]),
   )
 
-  const { contract: controller } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const { contract: controller } = await stack.behindProxy(
     'SimplexController',
     [],
     accounts.owner,
@@ -411,16 +490,12 @@ export async function deployNamesV2(
     ],
   )
 
-  const { contract: subnameRegistrar } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const { contract: subnameRegistrar } = await stack.behindProxy(
     'SubnameRegistrar',
     [ens.address, baseRegistrar.address],
     accounts.owner,
   )
-  const { contract: resolver } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const { contract: resolver } = await stack.behindProxy(
     'SimplexResolver',
     [
       ens.address,
@@ -441,9 +516,7 @@ export async function deployNamesV2(
     account: accounts.owner,
   })
 
-  const { contract: sponsor } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const { contract: sponsor } = await stack.behindProxy(
     'SimplexSponsor',
     [controller.address],
     accounts.owner,
@@ -457,29 +530,17 @@ export async function deployNamesV2(
     controller,
     baseRegistrar,
     accounts.owner,
-    deploy,
+    stack,
   )
 
   const gatewayProvider = await viem.deployContract('DummyGatewayProvider', [])
-  const { contract: universalResolver } = await deployBehindProxyWith(
-    connection,
-    deploy,
+  const { contract: universalResolver } = await stack.behindProxy(
     'UniversalResolver',
     [deployer.account.address, ens.address, gatewayProvider.address],
     accounts.owner,
   )
 
-  if (previous)
-    await previous.upgrade(accounts.owner, [
-      subnameRegistrar,
-      controller,
-      sponsor,
-      ens,
-      baseRegistrar,
-      resolver,
-      namePolicy,
-      universalResolver,
-    ])
+  await stack.upgrade()
 
   return {
     ens,
@@ -509,12 +570,10 @@ export async function deployNamePolicy(
   controller: any,
   baseRegistrar: any,
   owner: `0x${string}`,
-  deploy = deployCurrent(connection),
+  stack = currentStack(connection),
 ) {
   const { contract: namePolicy, implementation: namePolicyImplementation } =
-    await deployBehindProxyWith(
-      connection,
-      deploy,
+    await stack.behindProxy(
       'SimplexNamePolicy',
       [controller.address, baseRegistrar.address],
       owner,

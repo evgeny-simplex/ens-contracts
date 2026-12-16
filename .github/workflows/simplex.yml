@@ -36,6 +36,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PREVIOUS_RELEASE: simplex-mainnet-v2.2
+      RELEASE_BATCH: SubnameRegistrar SimplexController SimplexSponsor
     steps:
       - uses: actions/checkout@v4
 

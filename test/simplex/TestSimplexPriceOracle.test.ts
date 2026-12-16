@@ -8,6 +8,7 @@ import {
   deployNamesV2,
   registerWithCredit,
   registration,
+  stackDeployment,
   YEAR,
   yearPriceUSD,
 } from './fixtures/namesV2.js'
@@ -45,12 +46,15 @@ const label = (len: number) => 'a'.repeat(len)
 async function fixture() {
   // 1e8 pins 1 attoUSD to 1 wei, so `price` and `priceUSD` are comparable.
   const feed = await connection.viem.deployContract('DummyOracle', [100000000n])
-  const oracle = await connection.viem.deployContract('SimplexPriceOracle', [
-    feed.address,
-    8,
-    CENTS,
-    GAPPED,
-  ])
+  const oracle = await connection.viem.getContractAt(
+    'SimplexPriceOracle',
+    await stackDeployment(connection).deploy('SimplexPriceOracle', [
+      feed.address,
+      8,
+      CENTS,
+      GAPPED,
+    ]),
+  )
   return { feed, oracle }
 }
 const load = () => connection.networkHelpers.loadFixture(fixture)

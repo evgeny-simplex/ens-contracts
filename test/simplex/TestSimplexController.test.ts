@@ -5,11 +5,13 @@ import {
   acceptGeneralTermsForRenewal,
   commitUnderCommunityTerms,
   commitUnderGeneralTerms,
-  deployBehindProxy,
+  currentStack,
   deployNamePolicy,
+  implementationOf,
   MIN_DISPUTE_DAYS,
   passDisputePeriod,
   proxyAdminOf,
+  stackDeployment,
 } from './fixtures/namesV2.js'
 import { DAY } from '../fixtures/constants.js'
 
@@ -22,23 +24,25 @@ const NONE = 0 // SimplexNamePolicy.Reason.None
  * atomically as the proxy's constructor data. Tests interact with the
  * proxy address using the implementation ABI.
  */
-async function deploySimplexControllerProxy(args: {
-  base: `0x${string}`
-  prices: `0x${string}`
-  minCommitmentAge: bigint
-  maxCommitmentAge: bigint
-  ens: `0x${string}`
-  config: {
-    tldNode: `0x${string}`
-    tldSuffix: string
-    minCharLength: number
-    smpxNft: `0x${string}`
-    nftGateEnabled: boolean
-  }
-  ownerAddress: `0x${string}`
-}) {
-  const { contract: controller, implementation } = await deployBehindProxy(
-    connection,
+async function deploySimplexControllerProxy(
+  args: {
+    base: `0x${string}`
+    prices: `0x${string}`
+    minCommitmentAge: bigint
+    maxCommitmentAge: bigint
+    ens: `0x${string}`
+    config: {
+      tldNode: `0x${string}`
+      tldSuffix: string
+      minCharLength: number
+      smpxNft: `0x${string}`
+      nftGateEnabled: boolean
+    }
+    ownerAddress: `0x${string}`
+  },
+  stack = currentStack(connection),
+) {
+  const { contract: controller, implementation } = await stack.behindProxy(
     'SimplexController',
     [],
     args.ownerAddress,
@@ -69,10 +73,18 @@ const registrantAccount = registrantClient.account
 const otherAccount = otherClient.account
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
-  const baseRegistrar = await connection.viem.deployContract(
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
+  const { contract: baseRegistrar } = await stack.behindProxy(
     'BaseRegistrarImplementation',
     [ensRegistry.address, namehash('testing')],
+    ownerAccount.address,
+    [ensRegistry.address, namehash('testing'), ownerAccount.address],
   )
   await ensRegistry.write.setSubnodeOwner([
     zeroHash,
@@ -91,8 +103,8 @@ async function fixture() {
     [dummyOracle.address, [0n, 0n, 4n, 2n, 1n]],
   )
 
-  const { controller, implementation, proxyAddress } =
-    await deploySimplexControllerProxy({
+  const { controller, proxyAddress } = await deploySimplexControllerProxy(
+    {
       base: baseRegistrar.address,
       prices: priceOracle.address,
       minCommitmentAge: 600n,
@@ -106,7 +118,9 @@ async function fixture() {
         nftGateEnabled: true,
       },
       ownerAddress: ownerAccount.address,
-    })
+    },
+    stack,
+  )
 
   await baseRegistrar.write.addController([controller.address])
   // The payable path is gated by the direct registration switch, which ships closed.
@@ -118,14 +132,19 @@ async function fixture() {
     controller,
     baseRegistrar,
     ownerAccount.address,
+    stack,
   )
+  await stack.upgrade()
   return {
     ensRegistry,
     baseRegistrar,
     dummyOracle,
     priceOracle,
     controller,
-    implementation,
+    implementation: await connection.viem.getContractAt(
+      'SimplexController',
+      await implementationOf(connection, controller.address),
+    ),
     proxyAddress,
     mockNft,
     namePolicy,
@@ -438,10 +457,18 @@ describe('SimplexController', () => {
 
   describe('SimplexController without NFT gate (.simplex config)', () => {
     async function noGateFixture() {
-      const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
-      const baseRegistrar = await connection.viem.deployContract(
+      const stack = stackDeployment(connection)
+      const { contract: ensRegistry } = await stack.behindProxy(
+        'ENSRegistry',
+        [],
+        ownerAccount.address,
+        [ownerAccount.address],
+      )
+      const { contract: baseRegistrar } = await stack.behindProxy(
         'BaseRegistrarImplementation',
         [ensRegistry.address, namehash('simplex')],
+        ownerAccount.address,
+        [ensRegistry.address, namehash('simplex'), ownerAccount.address],
       )
 
       await ensRegistry.write.setSubnodeOwner([
@@ -458,21 +485,24 @@ describe('SimplexController', () => {
         [dummyOracle.address, [0n, 0n, 4n, 2n, 1n]],
       )
 
-      const { controller } = await deploySimplexControllerProxy({
-        base: baseRegistrar.address,
-        prices: priceOracle.address,
-        minCommitmentAge: 600n,
-        maxCommitmentAge: 86400n,
-        ens: ensRegistry.address,
-        config: {
-          tldNode: namehash('simplex'),
-          tldSuffix: '.simplex',
-          minCharLength: 6,
-          smpxNft: zeroAddress,
-          nftGateEnabled: false,
+      const { controller } = await deploySimplexControllerProxy(
+        {
+          base: baseRegistrar.address,
+          prices: priceOracle.address,
+          minCommitmentAge: 600n,
+          maxCommitmentAge: 86400n,
+          ens: ensRegistry.address,
+          config: {
+            tldNode: namehash('simplex'),
+            tldSuffix: '.simplex',
+            minCharLength: 6,
+            smpxNft: zeroAddress,
+            nftGateEnabled: false,
+          },
+          ownerAddress: ownerAccount.address,
         },
-        ownerAddress: ownerAccount.address,
-      })
+        stack,
+      )
 
       await baseRegistrar.write.addController([controller.address])
       await controller.write.setDirectRegistrationOpen([true], {
@@ -483,8 +513,10 @@ describe('SimplexController', () => {
         controller,
         baseRegistrar,
         ownerAccount.address,
+        stack,
       )
 
+      await stack.upgrade()
       return { controller, baseRegistrar }
     }
 

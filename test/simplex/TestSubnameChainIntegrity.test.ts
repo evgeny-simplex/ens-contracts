@@ -10,7 +10,7 @@ import {
 } from 'viem'
 import { describe, expect, it } from 'vitest'
 
-import { signIntent } from './fixtures/namesV2.js'
+import { signIntent, stackDeployment } from './fixtures/namesV2.js'
 
 // A subname counts only while its whole chain up to the 2LD is intact. These
 // pin the ways a 2LD's former holder could otherwise act under the next
@@ -32,7 +32,13 @@ const subnode = (parent: `0x${string}`, label: string) =>
   keccak256(encodePacked(['bytes32', 'bytes32'], [parent, labelhash(label)]))
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
   await ensRegistry.write.setSubnodeOwner([
     zeroHash,
     labelhash('testing'),
@@ -43,16 +49,16 @@ async function fixture() {
     labelhash('alice'),
     aliceAccount.address,
   ])
-  const subnames = await connection.viem.deployContract('SubnameRegistrar', [
-    ensRegistry.address,
+  const { contract: subnames } = await stack.behindProxy(
+    'SubnameRegistrar',
+    [ensRegistry.address, ownerAccount.address],
     ownerAccount.address,
-  ])
-  const resolver = await connection.viem.deployContract('SimplexResolver', [
-    ensRegistry.address,
-    subnames.address,
-    zeroAddress,
-    zeroAddress,
-  ])
+  )
+  const { contract: resolver } = await stack.behindProxy(
+    'SimplexResolver',
+    [ensRegistry.address, subnames.address, zeroAddress, zeroAddress],
+    ownerAccount.address,
+  )
   await subnames.write.setResolver([resolver.address])
   await subnames.write.onExpiryChanged([ALICE_NODE, FAR_FUTURE], {
     account: ownerAccount,
@@ -62,6 +68,7 @@ async function fixture() {
       account,
     })
   }
+  await stack.upgrade()
   return { ensRegistry, subnames, resolver }
 }
 

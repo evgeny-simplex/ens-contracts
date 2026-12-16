@@ -31,6 +31,7 @@ import {
   registration,
   signIntent,
   signRegistration,
+  stackDeployment,
   storageLayout,
   type StorageMember,
   TLD,
@@ -81,9 +82,10 @@ async function fixture() {
     owner: admin.address,
     beneficiary: guardian.address,
   })
-  const renderer = await connection.viem.deployContract('MetadataRenderer', [
-    `.${TLD}`,
-  ])
+  const renderer = await connection.viem.getContractAt(
+    'MetadataRenderer',
+    await stackDeployment(connection).deploy('MetadataRenderer', [`.${TLD}`]),
+  )
   await f.baseRegistrar.write.setMetadataRenderer([renderer.address])
   await f.sponsor.write.setRegistrarCredits(
     [registrar.address, AMPLE_CREDITS],

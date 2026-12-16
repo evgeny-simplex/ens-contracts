@@ -10,6 +10,8 @@ import {
 } from 'viem'
 import { describe, it, expect } from 'vitest'
 
+import { stackDeployment } from './fixtures/namesV2.js'
+
 const connection = await hre.network.connect()
 const [ownerClient, aliceClient, bobClient] =
   await connection.viem.getWalletClients()
@@ -22,7 +24,13 @@ const subnode = (parent: `0x${string}`, label: string) =>
   keccak256(encodePacked(['bytes32', 'bytes32'], [parent, labelhash(label)]))
 
 async function fixture() {
-  const ensRegistry = await connection.viem.deployContract('ENSRegistry', [])
+  const stack = stackDeployment(connection)
+  const { contract: ensRegistry } = await stack.behindProxy(
+    'ENSRegistry',
+    [],
+    ownerAccount.address,
+    [ownerAccount.address],
+  )
   // owner -> testing -> alice.testing. alice's registry ownership of the 2LD
   // node stands in for "alice holds the 2LD NFT" (BaseRegistrar auto-reclaim
   // keeps these equal on-chain).
@@ -38,21 +46,22 @@ async function fixture() {
   ])
   // SubnameRegistrar(ens, baseRegistrar). ownerAccount stands in as the
   // BaseRegistrar so tests can drive onReregister directly.
-  const subnames = await connection.viem.deployContract('SubnameRegistrar', [
-    ensRegistry.address,
+  const { contract: subnames } = await stack.behindProxy(
+    'SubnameRegistrar',
+    [ensRegistry.address, ownerAccount.address],
     ownerAccount.address,
-  ])
+  )
   // SimplexResolver, wired with nameWrapper = subnames so it authorises subname
   // records against subnames.ownerOf. It is the deployed resolver, and the
   // registrar needs its clearSubnameRecords to retire records on delete/purge.
-  const resolver = await connection.viem.deployContract('SimplexResolver', [
-    ensRegistry.address,
-    subnames.address,
-    zeroAddress,
-    zeroAddress,
-  ])
+  const { contract: resolver } = await stack.behindProxy(
+    'SimplexResolver',
+    [ensRegistry.address, subnames.address, zeroAddress, zeroAddress],
+    ownerAccount.address,
+  )
   await subnames.write.setResolver([resolver.address])
   await subnames.write.onExpiryChanged([ALICE_NODE, 2n ** 64n], { account: ownerAccount })
+  await stack.upgrade()
   return { ensRegistry, subnames, resolver }
 }
 
