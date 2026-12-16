@@ -152,8 +152,8 @@ function previousRelease(connection: NetworkConnection, artifacts: string) {
   }
   const changed = async (contractName: keyof ContractAbis) =>
     withoutMetadata(
-      (await hre.artifacts.readArtifact(contractName)).deployedBytecode,
-    ) !== withoutMetadata((await artifact(contractName)).deployedBytecode)
+      (await hre.artifacts.readArtifact(contractName)).bytecode,
+    ) !== withoutMetadata((await artifact(contractName)).bytecode)
 
   const deploy: Deploy = async (contractName, constructorArgs) => {
     const { abi, bytecode } = await artifact(contractName)
@@ -180,6 +180,7 @@ function previousRelease(connection: NetworkConnection, artifacts: string) {
     owner: `0x${string}`,
     proxies: { address: `0x${string}` }[],
   ) => {
+    const upgraded: string[] = []
     for (const { address: proxy } of proxies) {
       const implementation = await implementationOf(connection, proxy)
       const { contractName, deployCandidate } = deployed.find(
@@ -191,8 +192,10 @@ function previousRelease(connection: NetworkConnection, artifacts: string) {
           [proxy, (await deployCandidate()).address, '0x'],
           { account: owner },
         )
+        upgraded.push(contractName)
       }
     }
+    console.log(`Upgraded from the previous release: ${upgraded.join(', ')}`)
   }
 
   return { deploy, upgrade }

@@ -278,18 +278,22 @@ it is moved and `__gap` is untouched.
       is printed. Update `test/simplex/__snapshots__/storageLayouts.json` in the
       same commit and review its diff.
 - [ ] **Run the test suite on the stack upgraded from the previous release.**
-      The job `upgraded` of `.github/workflows/simplex.yml` checks out the tag
-      that mainnet runs, named once in the job's `PREVIOUS_RELEASE`, in a git
-      worktree outside the checkout of the repository, and compiles it. With
-      `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `deployNamesV2`
-      (`test/simplex/fixtures/namesV2.ts`) deploys the price oracle and the
-      eight contracts with their proxies from it, and wires them with that
-      code. Each proxy whose implementation differs from the current build,
-      compared without the metadata, is then upgraded to the current build
-      through its `ProxyAdmin` with empty `data`, in the order listed at the
-      end of `deployNamesV2`, which is kept as the order of the release batch.
-      The whole suite then runs on that stack. Each version is built from its
-      own tag, so the tree holds the sources of the current version only.
+      Before a batch is proposed, `PREVIOUS_RELEASE` in the job `upgraded` of
+      `.github/workflows/simplex.yml` names the tag of this repository that
+      mainnet runs, and the list at the end of `deployNamesV2`
+      (`test/simplex/fixtures/namesV2.ts`) starts with the batch's proxies, in
+      the batch's order. The job checks out that tag in a git worktree outside
+      the checkout of the repository and compiles it. With
+      `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `deployNamesV2` deploys
+      the price oracle and the eight contracts with their proxies from it, and
+      the calls that connect them are made to that code. Each proxy whose
+      implementation differs from the current build in its creation code
+      without the metadata is then upgraded to the current build through its
+      `ProxyAdmin` with empty `data`, in the order of that list, and the names
+      of the upgraded proxies are printed. The suite then runs: the tests that
+      call `deployNamesV2` on that stack, the others on the current build. The
+      previous version is built from its tag and the current one from the
+      branch, so the tree contains the sources of the current version only.
 - [ ] **Rehearse the batch on a mainnet fork** in
       brenzi/simplex-namespace-contract, against the deployed state, before the
       batch is proposed.
