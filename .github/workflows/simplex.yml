@@ -31,3 +31,38 @@ jobs:
       - run: pnpm exec vitest run
         env:
           NODE_OPTIONS: --disable-warning=ExperimentalWarning
+
+  upgraded:
+    runs-on: ubuntu-latest
+    env:
+      PREVIOUS_RELEASE: simplex-mainnet-v2.2
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: git fetch --depth=1 origin "refs/tags/$PREVIOUS_RELEASE:refs/tags/$PREVIOUS_RELEASE"
+
+      - run: git worktree add "$RUNNER_TEMP/previous-release" "$PREVIOUS_RELEASE"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+        working-directory: ${{ runner.temp }}/previous-release
+
+      - run: pnpm exec hardhat compile
+        working-directory: ${{ runner.temp }}/previous-release
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec hardhat compile
+
+      - run: pnpm exec vitest run
+        env:
+          NODE_OPTIONS: --disable-warning=ExperimentalWarning
+          PREVIOUS_RELEASE_ARTIFACTS: ${{ runner.temp }}/previous-release/artifacts

@@ -1,10 +1,8 @@
 import hre from 'hardhat'
 import {
   concat,
-  encodeAbiParameters,
   encodeFunctionData,
   getAddress,
-  keccak256,
   labelhash,
   numberToHex,
   parseEventLogs,
@@ -17,7 +15,6 @@ import {
   acceptGeneralTermsForRenewal,
   AMPLE_CREDITS,
   commitUnderGeneralTerms,
-  deployBehindProxy,
   deployNamesV2,
   MIN_DISPUTE_DAYS,
   passDisputePeriod,
@@ -380,83 +377,5 @@ describe('registrar allowance', () => {
     expect(before - after).toBe(
       2n * YEAR_PRICE_USD + receipt.gasUsed * receipt.effectiveGasPrice,
     )
-  })
-})
-
-describe('the upgrade of the deployed sponsor to credits', () => {
-  it('starts every registrar at zero credits and keeps the nonces', async () => {
-    const f = await load()
-    const { contract: deployed, proxyAdmin } = await deployBehindProxy(
-      connection,
-      'SimplexSponsorV2_2',
-      [f.controller.address],
-      owner.address,
-    )
-    await f.controller.write.setSponsor([deployed.address], { account: owner })
-    await deployed.write.setRegistrarAllowance(
-      [registrar.address, 16359n * 10n ** 18n],
-      { account: guardian },
-    )
-    const before = registration('beforeupgrade', alice.address)
-    await commitUnderGeneralTerms(connection, f.controller, before, {
-      account: alice,
-    })
-    await deployed.write.registerWithCredit(
-      await signRegistration(connection, deployed, before),
-      { account: registrar },
-    )
-    const allowance = await deployed.read.registrarAllowance([
-      registrar.address,
-    ])
-    const nonce = await deployed.read.nonces([alice.address])
-
-    const next = await connection.viem.deployContract('SimplexSponsor', [
-      f.controller.address,
-    ])
-    await proxyAdmin.write.upgradeAndCall(
-      [deployed.address, next.address, '0x'],
-      { account: owner },
-    )
-    const sponsor = await connection.viem.getContractAt(
-      'SimplexSponsor',
-      deployed.address,
-    )
-
-    expect(await sponsor.read.registrarCredits([registrar.address])).toBe(0n)
-    expect(await sponsor.read.nonces([alice.address])).toBe(nonce)
-    const allowanceSlot = keccak256(
-      encodeAbiParameters(
-        [{ type: 'address' }, { type: 'uint256' }],
-        [registrar.address, 0n],
-      ),
-    )
-    expect(
-      BigInt(
-        (await publicClient.getStorageAt({
-          address: sponsor.address,
-          slot: allowanceSlot,
-        }))!,
-      ),
-    ).toBe(allowance)
-
-    const after = registration('afterupgrade', alice.address)
-    await commitUnderGeneralTerms(connection, f.controller, after, {
-      account: alice,
-    })
-    await expect(
-      sponsor.write.registerWithCredit(
-        await signRegistration(connection, sponsor, after),
-        { account: registrar },
-      ),
-    ).toBeRevertedWithCustomError('InsufficientCredits')
-
-    await sponsor.write.setRegistrarCredits([registrar.address, 327n], {
-      account: guardian,
-    })
-    await sponsor.write.registerWithCredit(
-      await signRegistration(connection, sponsor, after),
-      { account: registrar },
-    )
-    expect(await sponsor.read.registrarCredits([registrar.address])).toBe(325n)
   })
 })

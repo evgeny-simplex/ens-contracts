@@ -277,17 +277,22 @@ it is moved and `__gap` is untouched.
       a `receive` are refused, and the calldata of `ProxyAdmin.upgradeAndCall`
       is printed. Update `test/simplex/__snapshots__/storageLayouts.json` in the
       same commit and review its diff.
-- [ ] **Run an upgrade test of the contract being upgraded.** Copy the source
-      file of its deployed version, from the tag of that deployment, to
-      `contracts/test/upgrades/` under another contract name, with its relative
-      imports pointed at `contracts/`; a duplicated interface is referenced by
-      its fully qualified name. Deploy the copy
-      behind a `TransparentUpgradeableProxy`, write every stored variable,
-      upgrade through the `ProxyAdmin` with the intended `data`, and assert
-      every value and the guard of the `data` function. The copy is compiled
-      with the base contracts of the current tree, so the `data` function and
-      the values it writes are checked by the test, and the layout against the
-      deployed implementation by `scripts/prepare-upgrade.mjs`.
+- [ ] **Run the test suite on the stack upgraded from the previous release.**
+      The job `upgraded` of `.github/workflows/simplex.yml` checks out the tag
+      that mainnet runs, named once in the job's `PREVIOUS_RELEASE`, in a git
+      worktree outside the checkout of the repository, and compiles it. With
+      `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `deployNamesV2`
+      (`test/simplex/fixtures/namesV2.ts`) deploys the price oracle and the
+      eight contracts with their proxies from it, and wires them with that
+      code. Each proxy whose implementation differs from the current build,
+      compared without the metadata, is then upgraded to the current build
+      through its `ProxyAdmin` with empty `data`, in the order listed at the
+      end of `deployNamesV2`, which is kept as the order of the release batch.
+      The whole suite then runs on that stack. Each version is built from its
+      own tag, so the tree holds the sources of the current version only.
+- [ ] **Rehearse the batch on a mainnet fork** in
+      brenzi/simplex-namespace-contract, against the deployed state, before the
+      batch is proposed.
 - [ ] **Run `test/simplex/TestControllerStorageLayout.test.ts`.** In it, raw
       slots of a deployed proxy are read, and the packing and the reserved
       slots are asserted directly.
