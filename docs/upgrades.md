@@ -285,7 +285,8 @@ it is moved and `__gap` is untouched.
       worktree outside the checkout of the repository and compiles it. With
       `PREVIOUS_RELEASE_ARTIFACTS` set to that build, `stackDeployment`
       (`test/simplex/fixtures/namesV2.ts`) deploys from it, in the setup of
-      each test file in `test/simplex`, the eight contracts behind their
+      each test file in `test/simplex` except `TestLaunchLifecycle`, whose
+      tests walk the deployment itself, the eight contracts behind their
       proxies, and `SimplexPriceOracle` and `MetadataRenderer` without one. The
       setup's calls are made to that code. At the end of each setup, the run
       fails unless the proxies whose implementation differs from the current
