@@ -82,6 +82,9 @@ const config = {
         url:
           process.env.MAINNET_RPC_URL ||
           `https://mainnet.infura.io/v3/${process.env.INFURA_API_KEY}`,
+        ...(process.env.MAINNET_FORK_BLOCK
+          ? { blockNumber: Number(process.env.MAINNET_FORK_BLOCK) }
+          : {}),
       },
     },
     localhost: {
