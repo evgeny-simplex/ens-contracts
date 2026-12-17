@@ -1,7 +1,6 @@
 import type {
   ConstructorArgs,
   ContractAbis,
-  ContractReturnType,
 } from '@nomicfoundation/hardhat-viem/types'
 import hre from 'hardhat'
 import type { ArtifactManager } from 'hardhat/types/artifacts'
@@ -123,12 +122,13 @@ export type InitializeParameters<ContractName extends keyof ContractAbis> = [
 type Deploy = <ContractName extends keyof ContractAbis>(
   contractName: ContractName,
   constructorArgs: ConstructorArgs<ContractName>,
-) => Promise<ContractReturnType<ContractName>>
+) => Promise<`0x${string}`>
 
 const deployCurrent =
   (connection: NetworkConnection): Deploy =>
-  (contractName, constructorArgs) =>
-    connection.viem.deployContract(contractName, constructorArgs)
+  async (contractName, constructorArgs) =>
+    (await connection.viem.deployContract(contractName, constructorArgs))
+      .address
 
 async function deployBehindProxyWith<ContractName extends keyof ContractAbis>(
   connection: NetworkConnection,
@@ -139,8 +139,11 @@ async function deployBehindProxyWith<ContractName extends keyof ContractAbis>(
   ...initialize: NoInfer<InitializeParameters<ContractName>>
 ) {
   const [initializeArgs] = initialize as [] | [readonly unknown[]]
-  const implementation = await deploy(contractName, constructorArgs)
-  const { address: proxy } = await deploy('TransparentUpgradeableProxy', [
+  const implementation = await connection.viem.getContractAt(
+    contractName,
+    await deploy(contractName, constructorArgs),
+  )
+  const proxy = await deploy('TransparentUpgradeableProxy', [
     implementation.address,
     initialOwner,
     initializeArgs
@@ -177,33 +180,58 @@ export async function deployBehindProxy<
   )
 }
 
-export type Stack = {
-  deploy: Deploy
-  behindProxy: <ContractName extends keyof ContractAbis>(
-    contractName: ContractName,
-    constructorArgs: ConstructorArgs<ContractName>,
-    initialOwner: `0x${string}`,
-    ...initialize: NoInfer<InitializeParameters<ContractName>>
-  ) => ReturnType<typeof deployBehindProxyWith<ContractName>>
-  upgrade: () => Promise<void>
-}
+type Proxy = { address: `0x${string}`; owner: `0x${string}` }
 
-export function currentStack(connection: NetworkConnection): Stack {
-  const deploy = deployCurrent(connection)
+function stackWith(
+  connection: NetworkConnection,
+  deploy: Deploy,
+  deployImplementation: Deploy,
+  proxies: Proxy[],
+  upgrade: () => Promise<void>,
+) {
   return {
-    deploy,
-    behindProxy: (contractName, constructorArgs, initialOwner, ...initialize) =>
-      deployBehindProxyWith(
+    deploy: async <ContractName extends keyof ContractAbis>(
+      contractName: ContractName,
+      constructorArgs: ConstructorArgs<ContractName>,
+    ) =>
+      connection.viem.getContractAt(
+        contractName,
+        await deploy(contractName, constructorArgs),
+      ),
+    behindProxy: async <ContractName extends keyof ContractAbis>(
+      contractName: ContractName,
+      constructorArgs: ConstructorArgs<ContractName>,
+      initialOwner: `0x${string}`,
+      ...initialize: NoInfer<InitializeParameters<ContractName>>
+    ) => {
+      const deployment = await deployBehindProxyWith(
         connection,
-        deploy,
+        deployImplementation,
         contractName,
         constructorArgs,
         initialOwner,
         ...initialize,
-      ),
-    upgrade: async () => {},
+      )
+      proxies.push({
+        address: deployment.contract.address,
+        owner: initialOwner,
+      })
+      return deployment
+    },
+    upgrade,
   }
 }
+
+export type Stack = ReturnType<typeof stackWith>
+
+export const currentStack = (connection: NetworkConnection) =>
+  stackWith(
+    connection,
+    deployCurrent(connection),
+    deployCurrent(connection),
+    [],
+    async () => {},
+  )
 
 const PREVIOUS_RELEASE_ARTIFACTS = process.env.PREVIOUS_RELEASE_ARTIFACTS
 const RELEASE_BATCH = (process.env.RELEASE_BATCH ?? '')
@@ -213,17 +241,14 @@ const RELEASE_BATCH = (process.env.RELEASE_BATCH ?? '')
 const withoutMetadata = (code: string) =>
   code.slice(0, -2 * (2 + parseInt(code.slice(-4), 16)))
 
-function previousStack(
-  connection: NetworkConnection,
-  artifacts: string,
-): Stack {
+function previousStack(connection: NetworkConnection, artifacts: string) {
   const deployed: {
     address: `0x${string}`
-    contractName: keyof ContractAbis
+    contractName: string
     deployCandidate: () => Promise<{ address: `0x${string}` }>
   }[] = []
-  const proxies: { address: `0x${string}`; owner: `0x${string}` }[] = []
-  const artifact = async (contractName: keyof ContractAbis) => {
+  const proxies: Proxy[] = []
+  const artifact = async (contractName: string) => {
     const { sourceName } = await hre.artifacts.readArtifact(contractName)
     return JSON.parse(
       await readFile(
@@ -232,7 +257,7 @@ function previousStack(
       ),
     )
   }
-  const changed = async (contractName: keyof ContractAbis) =>
+  const changed = async (contractName: string) =>
     withoutMetadata(
       (await hre.artifacts.readArtifact(contractName)).bytecode,
     ) !== withoutMetadata((await artifact(contractName)).bytecode)
@@ -245,7 +270,7 @@ function previousStack(
       hash: await deployer.deployContract({
         abi,
         bytecode,
-        args: constructorArgs,
+        args: [...constructorArgs],
       }),
     })
     const address = getAddress(contractAddress!)
@@ -255,12 +280,12 @@ function previousStack(
       deployCandidate: () =>
         connection.viem.deployContract(contractName, constructorArgs),
     })
-    return connection.viem.getContractAt(contractName, address)
+    return address
   }
 
   const deploy: Deploy = async (contractName, constructorArgs) => {
     if (RELEASE_BATCH.includes(contractName))
-      return connection.viem.deployContract(contractName, constructorArgs)
+      return deployCurrent(connection)(contractName, constructorArgs)
     if (await changed(contractName))
       throw new Error(
         `${contractName} differs from the previous release and is not in the release batch`,
@@ -270,7 +295,7 @@ function previousStack(
 
   const upgrade = async () => {
     for (const name of RELEASE_BATCH)
-      if (!(await changed(name as keyof ContractAbis)))
+      if (!(await changed(name)))
         throw new Error(
           `${name} is in the release batch and equals the previous release`,
         )
@@ -321,33 +346,10 @@ function previousStack(
       }
   }
 
-  return {
-    deploy,
-    behindProxy: async (
-      contractName,
-      constructorArgs,
-      initialOwner,
-      ...initialize
-    ) => {
-      const deployment = await deployBehindProxyWith(
-        connection,
-        deployPrevious,
-        contractName,
-        constructorArgs,
-        initialOwner,
-        ...initialize,
-      )
-      proxies.push({
-        address: deployment.contract.address,
-        owner: initialOwner,
-      })
-      return deployment
-    },
-    upgrade,
-  }
+  return stackWith(connection, deploy, deployPrevious, proxies, upgrade)
 }
 
-export const stackDeployment = (connection: NetworkConnection) =>
+export const stackDeployment = (connection: NetworkConnection): Stack =>
   PREVIOUS_RELEASE_ARTIFACTS === undefined
     ? currentStack(connection)
     : previousStack(connection, PREVIOUS_RELEASE_ARTIFACTS)
