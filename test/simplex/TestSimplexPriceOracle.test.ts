@@ -46,14 +46,9 @@ const label = (len: number) => 'a'.repeat(len)
 async function fixture() {
   // 1e8 pins 1 attoUSD to 1 wei, so `price` and `priceUSD` are comparable.
   const feed = await connection.viem.deployContract('DummyOracle', [100000000n])
-  const oracle = await connection.viem.getContractAt(
+  const oracle = await stackDeployment(connection).deploy(
     'SimplexPriceOracle',
-    await stackDeployment(connection).deploy('SimplexPriceOracle', [
-      feed.address,
-      8,
-      CENTS,
-      GAPPED,
-    ]),
+    [feed.address, 8, CENTS, GAPPED],
   )
   return { feed, oracle }
 }

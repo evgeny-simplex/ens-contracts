@@ -82,9 +82,9 @@ async function fixture() {
     owner: admin.address,
     beneficiary: guardian.address,
   })
-  const renderer = await connection.viem.getContractAt(
+  const renderer = await stackDeployment(connection).deploy(
     'MetadataRenderer',
-    await stackDeployment(connection).deploy('MetadataRenderer', [`.${TLD}`]),
+    [`.${TLD}`],
   )
   await f.baseRegistrar.write.setMetadataRenderer([renderer.address])
   await f.sponsor.write.setRegistrarCredits(

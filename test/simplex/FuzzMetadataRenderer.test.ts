@@ -14,9 +14,9 @@ import { stackDeployment } from './fixtures/namesV2.js'
 const connection = await hre.network.connect()
 
 async function fixture() {
-  const renderer = await connection.viem.getContractAt(
+  const renderer = await stackDeployment(connection).deploy(
     'MetadataRenderer',
-    await stackDeployment(connection).deploy('MetadataRenderer', ['.testing']),
+    ['.testing'],
   )
   return { renderer }
 }

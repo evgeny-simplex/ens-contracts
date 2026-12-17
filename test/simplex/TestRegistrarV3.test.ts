@@ -44,10 +44,7 @@ async function fixture() {
   ])
   // Drive registration directly from the owner account, acting as a controller.
   await baseRegistrar.write.addController([ownerAccount.address])
-  const renderer = await connection.viem.getContractAt(
-    'MetadataRenderer',
-    await stack.deploy('MetadataRenderer', ['.testing']),
-  )
+  const renderer = await stack.deploy('MetadataRenderer', ['.testing'])
   await stack.upgrade()
   return { ensRegistry, baseRegistrar, renderer }
 }

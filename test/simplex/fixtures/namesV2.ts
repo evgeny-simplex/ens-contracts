@@ -1,6 +1,7 @@
 import type {
   ConstructorArgs,
   ContractAbis,
+  ContractReturnType,
 } from '@nomicfoundation/hardhat-viem/types'
 import hre from 'hardhat'
 import type { ArtifactManager } from 'hardhat/types/artifacts'
@@ -122,13 +123,12 @@ export type InitializeParameters<ContractName extends keyof ContractAbis> = [
 type Deploy = <ContractName extends keyof ContractAbis>(
   contractName: ContractName,
   constructorArgs: ConstructorArgs<ContractName>,
-) => Promise<`0x${string}`>
+) => Promise<ContractReturnType<ContractName>>
 
 const deployCurrent =
   (connection: NetworkConnection): Deploy =>
-  async (contractName, constructorArgs) =>
-    (await connection.viem.deployContract(contractName, constructorArgs))
-      .address
+  (contractName, constructorArgs) =>
+    connection.viem.deployContract(contractName, constructorArgs)
 
 async function deployBehindProxyWith<ContractName extends keyof ContractAbis>(
   connection: NetworkConnection,
@@ -139,11 +139,8 @@ async function deployBehindProxyWith<ContractName extends keyof ContractAbis>(
   ...initialize: NoInfer<InitializeParameters<ContractName>>
 ) {
   const [initializeArgs] = initialize as [] | [readonly unknown[]]
-  const implementation = await connection.viem.getContractAt(
-    contractName,
-    await deploy(contractName, constructorArgs),
-  )
-  const proxy = await deploy('TransparentUpgradeableProxy', [
+  const implementation = await deploy(contractName, constructorArgs)
+  const { address: proxy } = await deploy('TransparentUpgradeableProxy', [
     implementation.address,
     initialOwner,
     initializeArgs
@@ -240,7 +237,7 @@ function previousStack(
       (await hre.artifacts.readArtifact(contractName)).bytecode,
     ) !== withoutMetadata((await artifact(contractName)).bytecode)
 
-  const deploy: Deploy = async (contractName, constructorArgs) => {
+  const deployPrevious: Deploy = async (contractName, constructorArgs) => {
     const { abi, bytecode } = await artifact(contractName)
     const [deployer] = await connection.viem.getWalletClients()
     const publicClient = await connection.viem.getPublicClient()
@@ -258,10 +255,25 @@ function previousStack(
       deployCandidate: () =>
         connection.viem.deployContract(contractName, constructorArgs),
     })
-    return address
+    return connection.viem.getContractAt(contractName, address)
+  }
+
+  const deploy: Deploy = async (contractName, constructorArgs) => {
+    if (RELEASE_BATCH.includes(contractName))
+      return connection.viem.deployContract(contractName, constructorArgs)
+    if (await changed(contractName))
+      throw new Error(
+        `${contractName} differs from the previous release and is not in the release batch`,
+      )
+    return deployPrevious(contractName, constructorArgs)
   }
 
   const upgrade = async () => {
+    for (const name of RELEASE_BATCH)
+      if (!(await changed(name as keyof ContractAbis)))
+        throw new Error(
+          `${name} is in the release batch and equals the previous release`,
+        )
     const stack = await Promise.all(
       proxies.map(async ({ address: proxy, owner }) => {
         const implementation = await implementationOf(connection, proxy)
@@ -319,7 +331,7 @@ function previousStack(
     ) => {
       const deployment = await deployBehindProxyWith(
         connection,
-        deploy,
+        deployPrevious,
         contractName,
         constructorArgs,
         initialOwner,
@@ -459,15 +471,12 @@ export async function deployNamesV2(
   // costs 10 ETH in these tests. No premium: an expired name is priced at plain
   // rent, as `StablePriceOracle` did before.
   const dummyOracle = await viem.deployContract('DummyOracle', [100000000n])
-  const priceOracle = await viem.getContractAt(
-    'SimplexPriceOracle',
-    await stack.deploy('SimplexPriceOracle', [
-      dummyOracle.address,
-      8, // feed decimals: DummyOracle mimics Chainlink's 8
-      PRICE_BASE,
-      PRICE_EXCEPTIONS,
-    ]),
-  )
+  const priceOracle = await stack.deploy('SimplexPriceOracle', [
+    dummyOracle.address,
+    8, // feed decimals: DummyOracle mimics Chainlink's 8
+    PRICE_BASE,
+    PRICE_EXCEPTIONS,
+  ])
 
   const { contract: controller } = await stack.behindProxy(
     'SimplexController',
@@ -533,7 +542,7 @@ export async function deployNamesV2(
     stack,
   )
 
-  const gatewayProvider = await viem.deployContract('DummyGatewayProvider', [])
+  const gatewayProvider = await stack.deploy('DummyGatewayProvider', [])
   const { contract: universalResolver } = await stack.behindProxy(
     'UniversalResolver',
     [deployer.account.address, ens.address, gatewayProvider.address],
@@ -570,14 +579,13 @@ export async function deployNamePolicy(
   controller: any,
   baseRegistrar: any,
   owner: `0x${string}`,
-  stack = currentStack(connection),
+  stack: Stack,
 ) {
-  const { contract: namePolicy, implementation: namePolicyImplementation } =
-    await stack.behindProxy(
-      'SimplexNamePolicy',
-      [controller.address, baseRegistrar.address],
-      owner,
-    )
+  const { contract: namePolicy } = await stack.behindProxy(
+    'SimplexNamePolicy',
+    [controller.address, baseRegistrar.address],
+    owner,
+  )
   await baseRegistrar.write.addController([namePolicy.address])
   await controller.write.setNamePolicy([namePolicy.address], {
     account: owner,
@@ -587,7 +595,7 @@ export async function deployNamePolicy(
     account: owner,
   })
   await baseRegistrar.write.setNamePolicy([namePolicy.address])
-  return { namePolicy, namePolicyImplementation }
+  return { namePolicy }
 }
 
 /** A registration struct with the defaults every test here wants. */
